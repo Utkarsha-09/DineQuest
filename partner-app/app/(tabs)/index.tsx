@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import axios from "axios";
 import { io, Socket } from "socket.io-client";
+import * as SecureStore from "expo-secure-store";
 
 // ======================================================
 // NETWORK CONFIGURATION
@@ -161,8 +162,13 @@ export default function HomeScreen() {
         return;
       }
 
-      setToken(receivedToken);
-      setPartner(receivedPartner);
+await SecureStore.setItemAsync(
+  "partnerToken",
+  receivedToken
+);
+
+setToken(receivedToken);
+setPartner(receivedPartner);
 
       Alert.alert(
         "Login Successful 🎉",
