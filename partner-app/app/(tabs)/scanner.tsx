@@ -12,18 +12,38 @@ import {
   CameraView,
   useCameraPermissions,
 } from "expo-camera";
-import { Stack } from "expo-router";
+import {
+  Stack,
+  useLocalSearchParams,
+  useRouter,
+} from "expo-router";
 import * as SecureStore from "expo-secure-store";
 
-const API_URL = "http://192.168.1.10:5000";
+const API_URL = "http://192.168.1.17:5000";
 
 export default function ScannerScreen() {
+  // Get the session ID passed from the Home screen
+  const { sessionId: routeSessionId } =
+    useLocalSearchParams<{
+      sessionId?: string;
+    }>();
+
+  const router = useRouter();
+
   const [permission, requestPermission] =
     useCameraPermissions();
 
   const [scanned, setScanned] = useState(false);
-  const [sessionId, setSessionId] = useState("");
+
+  // Automatically fill the session ID received from Home
+  const [sessionId, setSessionId] =
+    useState(routeSessionId || "");
+
   const [loading, setLoading] = useState(false);
+
+  // ======================================================
+  // HANDLE QR SCAN
+  // ======================================================
 
   const handleBarcodeScanned = async ({
     data,
@@ -39,7 +59,7 @@ export default function ScannerScreen() {
     if (!sessionId.trim()) {
       Alert.alert(
         "Session ID required",
-        "Enter the active Quest Session ID before scanning."
+        "No active Quest Session ID was provided."
       );
 
       setScanned(false);
@@ -49,9 +69,11 @@ export default function ScannerScreen() {
     try {
       setLoading(true);
 
-      // Get the securely stored Partner JWT
+      // Get securely stored Partner JWT
       const partnerToken =
-        await SecureStore.getItemAsync("partnerToken");
+        await SecureStore.getItemAsync(
+          "partnerToken"
+        );
 
       if (!partnerToken) {
         throw new Error(
@@ -59,6 +81,7 @@ export default function ScannerScreen() {
         );
       }
 
+      // Send QR verification request
       const response = await fetch(
         `${API_URL}/api/quest-completions/partner/verify`,
         {
@@ -85,6 +108,10 @@ export default function ScannerScreen() {
         );
       }
 
+      // ==================================================
+      // SUCCESS
+      // ==================================================
+
       Alert.alert(
         "Quest Completed 🎉",
         `${result.participant?.name || "Participant"} completed ${
@@ -94,10 +121,10 @@ export default function ScannerScreen() {
         }`,
         [
           {
-            text: "Scan Another",
-            onPress: () => {
-              setScanned(false);
-            },
+          text: "Back to Explorers",
+onPress: () => {
+  router.replace("/(tabs)");
+},
           },
         ]
       );
@@ -119,6 +146,10 @@ export default function ScannerScreen() {
       setLoading(false);
     }
   };
+
+  // ======================================================
+  // CAMERA PERMISSION CHECK
+  // ======================================================
 
   if (!permission) {
     return (
@@ -154,6 +185,10 @@ export default function ScannerScreen() {
     );
   }
 
+  // ======================================================
+  // SCANNER SCREEN
+  // ======================================================
+
   return (
     <SafeAreaView style={styles.container}>
       <Stack.Screen
@@ -169,21 +204,24 @@ export default function ScannerScreen() {
         </Text>
 
         <Text style={styles.description}>
-          Enter the active session ID, then scan
-          the participant's QR code.
+          Scan the participant's QR code to
+          verify this quest.
         </Text>
       </View>
 
+      {/* Session ID is automatically provided */}
       <TextInput
         style={styles.input}
-        placeholder="Enter Quest Session ID"
+        placeholder="Quest Session ID"
         placeholderTextColor="#888"
         value={sessionId}
         onChangeText={setSessionId}
         autoCapitalize="none"
         autoCorrect={false}
+        editable={!routeSessionId}
       />
 
+      {/* CAMERA */}
       <View style={styles.cameraContainer}>
         <CameraView
           style={styles.camera}
@@ -198,6 +236,7 @@ export default function ScannerScreen() {
           }
         />
 
+        {/* Scan box */}
         <View style={styles.scanBox}>
           <View style={styles.cornerTopLeft} />
           <View style={styles.cornerTopRight} />
@@ -206,6 +245,7 @@ export default function ScannerScreen() {
         </View>
       </View>
 
+      {/* FOOTER */}
       <View style={styles.footer}>
         {loading ? (
           <Text style={styles.status}>
@@ -238,6 +278,10 @@ export default function ScannerScreen() {
     </SafeAreaView>
   );
 }
+
+// ======================================================
+// STYLES
+// ======================================================
 
 const styles = StyleSheet.create({
   container: {

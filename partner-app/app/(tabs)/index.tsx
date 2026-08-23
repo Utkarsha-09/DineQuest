@@ -1,3 +1,7 @@
+import {
+  useRouter,
+  useFocusEffect,
+} from 'expo-router';
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -28,7 +32,7 @@ import * as SecureStore from "expo-secure-store";
 //
 // Do NOT use localhost on the phone.
 
-const SERVER_URL = "http://192.168.1.10:5000";
+const SERVER_URL = "http://192.168.1.17:5000";
 
 const API_URL = `${SERVER_URL}/api`;
 
@@ -87,6 +91,7 @@ type Participant = {
 // ======================================================
 
 export default function HomeScreen() {
+  const router = useRouter();
   // ====================================================
   // LOGIN STATE
   // ====================================================
@@ -380,13 +385,15 @@ setPartner(receivedPartner);
   // LOAD PARTICIPANTS AFTER LOGIN
   // ====================================================
 
-  useEffect(() => {
+  useFocusEffect(
+  React.useCallback(() => {
     if (!token || !partner) {
       return;
     }
 
     loadActiveParticipants(token);
-  }, [token, partner]);
+  }, [token, partner])
+);
 
   // ====================================================
   // LOGGED-IN PARTNER DASHBOARD
@@ -685,12 +692,14 @@ setPartner(receivedPartner);
                         styles.verifyButton
                       }
                       activeOpacity={0.8}
-                      onPress={() =>
-                        Alert.alert(
-                          "Verification",
-                          "QR verification will be connected next."
-                        )
-                      }
+onPress={() => {
+  router.push({
+    pathname: "/(tabs)/scanner",
+    params: {
+      sessionId: item.sessionId,
+    },
+  });
+}}
                     >
                       <Text
                         style={
