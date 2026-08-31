@@ -1,5 +1,7 @@
-import React from "react";
+import React, { useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -7,13 +9,17 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   useLocalSearchParams,
   useRouter,
 } from "expo-router";
+import { apiRequest } from "../services/api";
 
 export default function QuestDetailsScreen() {
   const router = useRouter();
+
+  const [starting, setStarting] = useState(false);
 
   const {
     id = "1",
@@ -31,11 +37,16 @@ export default function QuestDetailsScreen() {
     icon?: string;
   }>();
 
+  const questId = String(id);
   const questTitle = String(title);
   const questCategory = String(category);
   const questXP = String(xp);
   const questDistance = String(distance);
   const questIcon = String(icon);
+
+  // ======================================================
+  // QUEST DESCRIPTION
+  // ======================================================
 
   const getDescription = () => {
     switch (questCategory) {
@@ -59,6 +70,10 @@ export default function QuestDetailsScreen() {
     }
   };
 
+  // ======================================================
+  // QUEST CHALLENGE
+  // ======================================================
+
   const getChallenge = () => {
     switch (questCategory) {
       case "Cafe":
@@ -81,19 +96,152 @@ export default function QuestDetailsScreen() {
     }
   };
 
-  const startQuest = () => {
-    router.push({
-      pathname: "/active-quest",
-      params: {
-        id: String(id),
-        title: questTitle,
-        category: questCategory,
-        xp: questXP,
-        distance: questDistance,
-        icon: questIcon,
-      },
-    });
+  // ======================================================
+  // START QUEST
+  // ======================================================
+
+  const startQuest = async () => {
+    if (starting) {
+      return;
+    }
+
+    try {
+      setStarting(true);
+
+      // ----------------------------------------------
+      // GET LOGGED-IN EXPLORER TOKEN
+      // ----------------------------------------------
+
+      const token = await AsyncStorage.getItem(
+        "explorerToken"
+      );
+
+      if (!token) {
+        Alert.alert(
+          "Login Required",
+          "Your login session was not found. Please log in again.",
+          [
+            {
+              text: "LOGIN",
+              onPress: () => {
+                router.replace("/login");
+              },
+            },
+          ]
+        );
+
+        return;
+      }
+
+      console.log(
+        "Starting quest:",
+        questId
+      );
+
+      // ----------------------------------------------
+      // START QUEST SESSION
+      // apiRequest handles the authenticated request
+      // ----------------------------------------------
+
+      const result = await apiRequest(
+        "/api/quest-sessions",
+        {
+          method: "POST",
+
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+
+   body: JSON.stringify({
+  questId: id,
+}),
+
+      console.log(
+        "Start quest response:",
+        result
+      );
+
+      // ----------------------------------------------
+      // CHECK SERVER RESPONSE
+      // ----------------------------------------------
+
+      if (!result) {
+        throw new Error(
+          "No response received from server."
+        );
+      }
+
+      if (
+        result.message ===
+        "Authentication required"
+      ) {
+        throw new Error(
+          "Your login session has expired. Please log in again."
+        );
+      }
+
+      // ----------------------------------------------
+      // GET SESSION ID
+      // ----------------------------------------------
+
+      const sessionId =
+        result.session?._id;
+
+      if (!sessionId) {
+        throw new Error(
+          result.message ||
+            "Quest could not be started."
+        );
+      }
+
+      console.log(
+        "Quest session started successfully:",
+        sessionId
+      );
+
+      // ----------------------------------------------
+      // MOVE TO ACTIVE QUEST
+      // ----------------------------------------------
+
+      router.push({
+        pathname: "/active-quest",
+
+        params: {
+          sessionId: String(sessionId),
+          id: questId,
+          title: questTitle,
+          category: questCategory,
+          xp: questXP,
+          distance: questDistance,
+          icon: questIcon,
+        },
+      });
+    } catch (error) {
+      console.error(
+        "Start quest error:",
+        error
+      );
+
+      let message =
+        "Unable to start quest. Please try again.";
+
+      if (error instanceof Error) {
+        message = error.message;
+      }
+
+      Alert.alert(
+        "Unable to Start Quest",
+        message
+      );
+    } finally {
+      setStarting(false);
+    }
   };
+
+  // ======================================================
+  // UI
+  // ======================================================
 
   return (
     <SafeAreaView style={styles.container}>
@@ -231,7 +379,9 @@ export default function QuestDetailsScreen() {
           <View style={styles.instructionRow}>
             <View style={styles.instructionNumber}>
               <Text
-                style={styles.instructionNumberText}
+                style={
+                  styles.instructionNumberText
+                }
               >
                 1
               </Text>
@@ -245,7 +395,9 @@ export default function QuestDetailsScreen() {
           <View style={styles.instructionRow}>
             <View style={styles.instructionNumber}>
               <Text
-                style={styles.instructionNumberText}
+                style={
+                  styles.instructionNumberText
+                }
               >
                 2
               </Text>
@@ -259,7 +411,9 @@ export default function QuestDetailsScreen() {
           <View style={styles.instructionRow}>
             <View style={styles.instructionNumber}>
               <Text
-                style={styles.instructionNumberText}
+                style={
+                  styles.instructionNumberText
+                }
               >
                 3
               </Text>
@@ -284,7 +438,9 @@ export default function QuestDetailsScreen() {
             </Text>
 
             <View style={styles.rewardBadge}>
-              <Text style={styles.rewardBadgeText}>
+              <Text
+                style={styles.rewardBadgeText}
+              >
                 🔥 EXPLORE
               </Text>
             </View>
@@ -299,17 +455,31 @@ export default function QuestDetailsScreen() {
         {/* START BUTTON */}
 
         <TouchableOpacity
-          style={styles.startButton}
+          style={[
+            styles.startButton,
+            starting &&
+              styles.startButtonDisabled,
+          ]}
           activeOpacity={0.85}
+          disabled={starting}
           onPress={startQuest}
         >
-          <Text style={styles.startButtonText}>
-            START QUEST
-          </Text>
+          {starting ? (
+            <ActivityIndicator
+              size="small"
+              color="#FFFFFF"
+            />
+          ) : (
+            <>
+              <Text style={styles.startButtonText}>
+                START QUEST
+              </Text>
 
-          <Text style={styles.startArrow}>
-            →
-          </Text>
+              <Text style={styles.startArrow}>
+                →
+              </Text>
+            </>
+          )}
         </TouchableOpacity>
 
         {/* CANCEL */}
@@ -317,6 +487,7 @@ export default function QuestDetailsScreen() {
         <TouchableOpacity
           style={styles.cancelButton}
           activeOpacity={0.7}
+          disabled={starting}
           onPress={() => router.back()}
         >
           <Text style={styles.cancelText}>
@@ -327,6 +498,10 @@ export default function QuestDetailsScreen() {
     </SafeAreaView>
   );
 }
+
+// ======================================================
+// STYLES
+// ======================================================
 
 const styles = StyleSheet.create({
   container: {
@@ -373,8 +548,6 @@ const styles = StyleSheet.create({
   headerSpacer: {
     width: 44,
   },
-
-  /* HERO */
 
   heroCard: {
     marginTop: 8,
@@ -425,8 +598,6 @@ const styles = StyleSheet.create({
     marginTop: 7,
   },
 
-  /* INFO */
-
   infoRow: {
     flexDirection: "row",
     gap: 9,
@@ -463,8 +634,6 @@ const styles = StyleSheet.create({
     marginTop: 3,
   },
 
-  /* SECTIONS */
-
   sectionCard: {
     marginTop: 14,
     padding: 19,
@@ -487,8 +656,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginTop: 9,
   },
-
-  /* CHALLENGE */
 
   challengeCard: {
     marginTop: 14,
@@ -572,8 +739,6 @@ const styles = StyleSheet.create({
     marginLeft: 10,
   },
 
-  /* REWARD */
-
   rewardCard: {
     marginTop: 14,
     padding: 19,
@@ -625,8 +790,6 @@ const styles = StyleSheet.create({
     marginTop: 5,
   },
 
-  /* START */
-
   startButton: {
     height: 58,
     borderRadius: 18,
@@ -635,6 +798,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginTop: 18,
+  },
+
+  startButtonDisabled: {
+    opacity: 0.6,
   },
 
   startButtonText: {
