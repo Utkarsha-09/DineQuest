@@ -6,19 +6,28 @@ const QuestSession = require("../models/QuestSession");
 const Experience = require("../models/Experience");
 
 // ======================================================
-// COMPLETE QUEST — EXISTING USER QR FLOW
+// COMPLETE QUEST — EXPLORER QR FLOW
 // ======================================================
 
 const completeQuest = async (req, res) => {
   try {
-    const { userId, qrCode } = req.body;
+    // --------------------------------------------------
+    // Get authenticated explorer from JWT
+    // --------------------------------------------------
+
+    const userId = req.user._id;
+    const { qrCode } = req.body;
     const { questId } = req.params;
 
-    if (!userId || !qrCode) {
+    if (!qrCode) {
       return res.status(400).json({
-        message: "userId and qrCode are required",
+        message: "QR code is required",
       });
     }
+
+    // --------------------------------------------------
+    // Find explorer
+    // --------------------------------------------------
 
     const user = await User.findById(userId);
 
@@ -32,6 +41,10 @@ const completeQuest = async (req, res) => {
       user.badges = [];
     }
 
+    // --------------------------------------------------
+    // Find active quest
+    // --------------------------------------------------
+
     const quest = await Quest.findOne({
       _id: questId,
       isActive: true,
@@ -39,7 +52,7 @@ const completeQuest = async (req, res) => {
 
     if (!quest) {
       return res.status(404).json({
-        message: "Quest not found",
+        message: "Quest not found or inactive",
       });
     }
 
@@ -49,11 +62,49 @@ const completeQuest = async (req, res) => {
       });
     }
 
-    if (quest.experience.qrCode !== qrCode) {
+    // --------------------------------------------------
+    // Find active quest session
+    // --------------------------------------------------
+
+    const session = await QuestSession.findOne({
+      user: userId,
+      quest: questId,
+      status: "ACTIVE",
+    });
+
+    if (!session) {
       return res.status(400).json({
-        message: "Invalid QR code for this quest",
+        message:
+          "No active quest session found. Start the quest first.",
       });
     }
+
+    // --------------------------------------------------
+    // Make sure session belongs to this experience
+    // --------------------------------------------------
+
+    if (
+      session.experience.toString() !==
+      quest.experience._id.toString()
+    ) {
+      return res.status(400).json({
+        message: "Quest session does not match this experience",
+      });
+    }
+
+    // --------------------------------------------------
+    // Verify QR code
+    // --------------------------------------------------
+
+    if (quest.experience.qrCode !== qrCode) {
+      return res.status(400).json({
+        message: "Invalid QR code for this experience",
+      });
+    }
+
+    // --------------------------------------------------
+    // Prevent duplicate completion
+    // --------------------------------------------------
 
     const existingCompletion =
       await QuestCompletion.findOne({
@@ -67,6 +118,10 @@ const completeQuest = async (req, res) => {
       });
     }
 
+    // --------------------------------------------------
+    // Create quest completion
+    // --------------------------------------------------
+
     const completion =
       await QuestCompletion.create({
         user: userId,
@@ -75,14 +130,26 @@ const completeQuest = async (req, res) => {
         xpEarned: quest.xpReward,
       });
 
+    // --------------------------------------------------
+    // Count completed quests
+    // --------------------------------------------------
+
     const completedQuestCount =
       await QuestCompletion.countDocuments({
         user: userId,
       });
 
+    // --------------------------------------------------
+    // Quest XP
+    // --------------------------------------------------
+
     let totalRewardXP = quest.xpReward;
 
     const awardedBadges = [];
+
+    // --------------------------------------------------
+    // Find eligible badges
+    // --------------------------------------------------
 
     const eligibleBadges = await Badge.find({
       isActive: true,
@@ -115,6 +182,10 @@ const completeQuest = async (req, res) => {
       }
     }
 
+    // --------------------------------------------------
+    // Calculate XP + Level
+    // --------------------------------------------------
+
     const newXP = user.xp + totalRewardXP;
 
     const newLevel =
@@ -122,41 +193,140 @@ const completeQuest = async (req, res) => {
 
     user.xp = newXP;
     user.level = newLevel;
+
+    // Adventure Score only receives quest XP
     user.adventureScore += quest.xpReward;
 
     await user.save();
+
+    // --------------------------------------------------
+    // Complete QuestSession
+    // --------------------------------------------------
+
+    session.status = "COMPLETED";
+    session.completedAt = new Date();
+    session.qrVerifiedAt = new Date();
+
+    await session.save();
+
+    // --------------------------------------------------
+    // Notify Partner in real time
+    // --------------------------------------------------
+
+    if (
+      req.io &&
+      quest.experience.partner
+    ) {
+      const roomName =
+        `partner:${quest.experience.partner}`;
+
+      req.io.to(roomName).emit(
+        "quest:completed",
+        {
+          message:
+            "Participant completed the quest 🎉",
+
+          sessionId: session._id,
+
+          participant: {
+            id: user._id,
+            name: user.name,
+            email: user.email,
+            city: user.city,
+          },
+
+          quest: {
+            id: quest._id,
+            title: quest.title,
+          },
+
+          experience: {
+            id: quest.experience._id,
+            name: quest.experience.name,
+          },
+
+          completedAt:
+            session.completedAt,
+
+          reward: {
+            questXP: quest.xpReward,
+
+            badgeXP:
+              totalRewardXP -
+              quest.xpReward,
+
+            totalXPEarned:
+              totalRewardXP,
+
+            totalXP: user.xp,
+
+            level: user.level,
+
+            adventureScore:
+              user.adventureScore,
+          },
+        }
+      );
+
+      console.log(
+        `quest:completed emitted to ${roomName} ⚡`
+      );
+    }
+
+    // --------------------------------------------------
+    // Response
+    // --------------------------------------------------
 
     res.status(200).json({
       message:
         "Quest completed successfully 🎉",
 
+      session: {
+        id: session._id,
+        status: session.status,
+        completedAt:
+          session.completedAt,
+        qrVerifiedAt:
+          session.qrVerifiedAt,
+      },
+
       quest: {
         id: quest._id,
         title: quest.title,
-        experience: quest.experience.name,
+        experience:
+          quest.experience.name,
       },
 
       reward: {
         questXP: quest.xpReward,
+
         badgeXP:
-          totalRewardXP - quest.xpReward,
-        totalXPEarned: totalRewardXP,
+          totalRewardXP -
+          quest.xpReward,
+
+        totalXPEarned:
+          totalRewardXP,
+
         totalXP: user.xp,
+
         level: user.level,
+
         adventureScore:
           user.adventureScore,
       },
 
       achievements: {
         completedQuestCount,
-        badgesAwarded: awardedBadges,
+
+        badgesAwarded:
+          awardedBadges,
       },
 
       completion,
     });
   } catch (error) {
     console.error(
-      "Complete quest error:",
+      "Complete explorer quest error:",
       error
     );
 

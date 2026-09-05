@@ -12,10 +12,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import MapView, {
-  Marker,
-  PROVIDER_GOOGLE,
-} from "react-native-maps";
+import MapView, { Marker } from "react-native-maps";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { apiRequest } from "../../services/api";
 
@@ -648,7 +645,6 @@ export default function ExploreScreen() {
 
       <View style={styles.mapWrapper}>
         <MapView
-          provider={PROVIDER_GOOGLE}
           style={styles.map}
           initialRegion={{
             latitude: 19.8762,
@@ -656,52 +652,28 @@ export default function ExploreScreen() {
             latitudeDelta: 0.035,
             longitudeDelta: 0.035,
           }}
-          showsUserLocation
-          showsMyLocationButton
           zoomEnabled
           scrollEnabled
         >
-          {filteredQuests.map(
-            (quest) => (
-              <Marker
-                key={quest.id}
-                coordinate={{
-                  latitude:
-                    quest.latitude,
-                  longitude:
-                    quest.longitude,
-                }}
-                anchor={{
-                  x: 0.5,
-                  y: 0.5,
-                }}
-                tracksViewChanges={
-                  true
-                }
-                onPress={() =>
-                  setSelectedQuest(
-                    quest
-                  )
-                }
-              >
-                <View
-                  style={
-                    styles.mapMarker
-                  }
-                >
-                  <Image
-                    source={
-                      quest.marker
-                    }
-                    style={
-                      styles.mapMarkerImage
-                    }
-                    resizeMode="contain"
-                  />
-                </View>
-              </Marker>
-            )
-          )}
+          {filteredQuests.map((quest) => (
+            <Marker
+              key={quest.id}
+              coordinate={{
+                latitude: quest.latitude,
+                longitude: quest.longitude,
+              }}
+              anchor={{ x: 0.5, y: 0.5 }}
+              onPress={() => setSelectedQuest(quest)}
+            >
+              <View style={styles.mapMarker}>
+                <Image
+                  source={quest.marker}
+                  style={styles.mapMarkerImage}
+                  resizeMode="contain"
+                />
+              </View>
+            </Marker>
+          ))}
         </MapView>
 
         <View
@@ -1196,7 +1168,8 @@ const styles = StyleSheet.create({
   },
 
   map: {
-    ...StyleSheet.absoluteFillObject,
+    width: "100%",
+    height: "100%",
   },
 
   /* MARKERS */

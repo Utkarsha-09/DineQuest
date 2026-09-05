@@ -13,17 +13,22 @@ import {
   type BarcodeScanningResult,
 } from "expo-camera";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { apiRequest } from "../../services/api";
 
 export default function ScanScreen() {
   const router = useRouter();
 
   const {
+    id = "",
+    sessionId = "",
     title = "Quest",
     category = "Adventure",
     xp = "100",
     distance = "0 km",
     icon = "⭐",
   } = useLocalSearchParams<{
+    id?: string;
+    sessionId?: string;
     title?: string;
     category?: string;
     xp?: string;
@@ -36,12 +41,13 @@ export default function ScanScreen() {
 
   const [scanned, setScanned] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
+  const [verifying, setVerifying] = useState(false);
 
-  const handleBarcodeScanned = ({
+  const handleBarcodeScanned = async ({
     data,
     type,
   }: BarcodeScanningResult) => {
-    if (scanned) {
+    if (scanned || verifying) {
       return;
     }
 
@@ -49,33 +55,108 @@ export default function ScanScreen() {
       return;
     }
 
-    const expectedQR =
-      `DINEQUEST:${String(title)}`;
-
-    if (data === expectedQR) {
+    if (!id || !sessionId) {
       setScanned(true);
+
+      Alert.alert(
+        "Quest Session Error",
+        "This quest session is missing. Please start the quest again.",
+        [
+          {
+            text: "Go Back",
+            onPress: () => {
+              router.back();
+            },
+          },
+        ]
+      );
+
+      return;
+    }
+
+    try {
+      setScanned(true);
+      setVerifying(true);
+
+      console.log("QR scanned:", data);
+      console.log("Quest ID:", id);
+      console.log("Session ID:", sessionId);
+
+      const result = await apiRequest(
+        `/api/quest-completions/${String(id)}/complete`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            qrCode: data,
+          }),
+        }
+      );
+
+      console.log(
+        "Quest completion response:",
+        result
+      );
+
+      if (!result) {
+        throw new Error(
+          "No response received from server."
+        );
+      }
 
       router.replace({
         pathname: "/quest-complete",
         params: {
-          title,
-          category,
-          xp,
-          distance,
-          icon,
+          title: String(title),
+          category: String(category),
+          xp: String(xp),
+          distance: String(distance),
+          icon: String(icon),
+          sessionId: String(sessionId),
+          questId: String(id),
+          totalXP: String(
+            result.reward?.totalXP ?? ""
+          ),
+          level: String(
+            result.reward?.level ?? ""
+          ),
+          adventureScore: String(
+            result.reward?.adventureScore ?? ""
+          ),
+          totalXPEarned: String(
+            result.reward?.totalXPEarned ?? ""
+          ),
         },
       });
-    } else {
-      setScanned(true);
+    } catch (error) {
+      console.error(
+        "Quest completion error:",
+        error
+      );
+
+      let message =
+        "Unable to verify the quest. Please try again.";
+
+      if (error instanceof Error) {
+        message = error.message;
+      }
+
+      setVerifying(false);
 
       Alert.alert(
-        "Wrong QR Code",
-        "This QR code does not belong to this quest.",
+        "Quest Verification Failed",
+        message,
         [
           {
             text: "Try Again",
             onPress: () => {
               setScanned(false);
+            },
+          },
+          {
+            text: "Go Back",
+            style: "cancel",
+            onPress: () => {
+              router.back();
             },
           },
         ]
@@ -177,12 +258,15 @@ export default function ScanScreen() {
         </Text>
 
         <Text style={styles.title}>
-          Scan to complete
+          {verifying
+            ? "Verifying quest..."
+            : "Scan to complete"}
         </Text>
 
         <Text style={styles.subtitle}>
-          Scan the QR code at the quest location
-          to verify your visit.
+          {verifying
+            ? "Checking your QR code with DineQuest."
+            : "Scan the QR code at the quest location to verify your visit."}
         </Text>
 
         {/* QUEST INFO */}
@@ -224,7 +308,7 @@ export default function ScanScreen() {
                 barcodeTypes: ["qr"],
               }}
               onBarcodeScanned={
-                scanned
+                scanned || verifying
                   ? undefined
                   : handleBarcodeScanned
               }
@@ -267,11 +351,13 @@ export default function ScanScreen() {
 
             <View style={styles.scannerLabel}>
               <Text style={styles.scanHint}>
-                {cameraReady
-                  ? scanned
-                    ? "SCAN PAUSED"
-                    : "SCANNING QR CODE..."
-                  : "STARTING CAMERA..."}
+                {verifying
+                  ? "VERIFYING..."
+                  : cameraReady
+                    ? scanned
+                      ? "SCAN PAUSED"
+                      : "SCANNING QR CODE..."
+                    : "STARTING CAMERA..."}
               </Text>
             </View>
 
@@ -289,13 +375,13 @@ export default function ScanScreen() {
           </Text>
 
           <Text style={styles.secureText}>
-            QR verification enabled
+            Server QR verification enabled
           </Text>
         </View>
 
         <Text style={styles.bottomText}>
-          Scan the correct quest QR code to
-          claim your XP reward.
+          Your QR code is verified securely by
+          the DineQuest server.
         </Text>
 
       </View>

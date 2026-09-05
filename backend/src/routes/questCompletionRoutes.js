@@ -8,6 +8,10 @@ const {
 } = require("../controllers/questCompletionController");
 
 const {
+  protect,
+} = require("../middleware/authMiddleware");
+
+const {
   protectPartner,
 } = require("../middleware/partnerAuthMiddleware");
 
@@ -17,6 +21,7 @@ const {
 
 router.post(
   "/:questId/complete",
+  protect,
   completeQuest
 );
 

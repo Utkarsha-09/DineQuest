@@ -16,12 +16,16 @@ export default function ActiveQuest() {
   const router = useRouter();
 
   const {
+    id = "",
+    sessionId = "",
     title = "Active Quest",
     category = "Adventure",
     xp = "100",
     distance = "0 km",
     icon = "⭐",
   } = useLocalSearchParams<{
+    id?: string;
+    sessionId?: string;
     title?: string;
     category?: string;
     xp?: string;
@@ -195,11 +199,13 @@ export default function ActiveQuest() {
             router.push({
               pathname: "/scan",
               params: {
-                title,
-                category,
-                xp,
-                distance,
-                icon,
+                id: String(id),
+                sessionId: String(sessionId),
+                title: String(title),
+                category: String(category),
+                xp: String(xp),
+                distance: String(distance),
+                icon: String(icon),
               },
             });
           }}
