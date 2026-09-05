@@ -153,9 +153,11 @@ export default function QuestDetailsScreen() {
             "Content-Type": "application/json",
           },
 
-   body: JSON.stringify({
-  questId: id,
-}),
+          body: JSON.stringify({
+            questId,
+          }),
+        }
+      );
 
       console.log(
         "Start quest response:",
