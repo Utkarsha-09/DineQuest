@@ -13,8 +13,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-
-const API_URL = "http://192.168.1.17:5000";
+import { BASE_URL } from "../config/api";
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -64,7 +63,7 @@ export default function RegisterScreen() {
       setLoading(true);
 
       const response = await fetch(
-        `${API_URL}/api/users`,
+        `${BASE_URL}/api/users`,
         {
           method: "POST",
 

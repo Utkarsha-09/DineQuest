@@ -19,35 +19,62 @@ export default function RootLayout() {
       return;
     }
 
-    const firstSegment = segments[0];
+    let cancelled = false;
 
-    const isAuthScreen =
-      firstSegment === "login" ||
-      firstSegment === "register";
+    const enforceAuthentication = async () => {
+      const firstSegment = segments[0];
 
-    const isAppScreen =
-      firstSegment === "(tabs)" ||
-      firstSegment === "quest-details" ||
-      firstSegment === "quest-complete" ||
-      firstSegment === "active-quest";
+      const isAuthScreen =
+        firstSegment === "login" ||
+        firstSegment === "register";
 
-    // --------------------------------------------
-    // USER IS NOT LOGGED IN
-    // --------------------------------------------
+      const isAppScreen =
+        firstSegment === "(tabs)" ||
+        firstSegment === "quest-details" ||
+        firstSegment === "quest-complete" ||
+        firstSegment === "active-quest" ||
+        firstSegment === "settings" ||
+        firstSegment === "account";
 
-    if (!isLoggedIn && isAppScreen) {
-      router.replace("/login");
-      return;
-    }
+      let token: string | null = null;
 
-    // --------------------------------------------
-    // USER IS ALREADY LOGGED IN
-    // --------------------------------------------
+      try {
+        token =
+          await AsyncStorage.getItem(
+            "explorerToken"
+          );
+      } catch (error) {
+        console.error(
+          "Authentication re-check error:",
+          error
+        );
+      }
 
-    if (isLoggedIn && isAuthScreen) {
-      router.replace("/(tabs)");
-      return;
-    }
+      if (cancelled) {
+        return;
+      }
+
+      const authenticated = !!token;
+
+      if (authenticated !== isLoggedIn) {
+        setIsLoggedIn(authenticated);
+      }
+
+      if (!authenticated && isAppScreen) {
+        router.replace("/login");
+        return;
+      }
+
+      if (authenticated && isAuthScreen) {
+        router.replace("/(tabs)");
+      }
+    };
+
+    enforceAuthentication();
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     checkingAuth,
     isLoggedIn,
@@ -109,6 +136,8 @@ export default function RootLayout() {
       <Stack.Screen name="quest-details" />
       <Stack.Screen name="quest-complete" />
       <Stack.Screen name="active-quest" />
+      <Stack.Screen name="settings" />
+      <Stack.Screen name="account" />
     </Stack>
   );
 }

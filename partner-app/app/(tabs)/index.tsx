@@ -19,22 +19,11 @@ import {
 import axios from "axios";
 import { io, Socket } from "socket.io-client";
 import * as SecureStore from "expo-secure-store";
+import { BASE_URL } from "@/config/api";
 
 // ======================================================
 // NETWORK CONFIGURATION
 // ======================================================
-
-// IMPORTANT:
-// Use the SAME computer IP that already worked for login.
-//
-// Example:
-// const SERVER_URL = "http://192.168.1.105:5000";
-//
-// Do NOT use localhost on the phone.
-
-const SERVER_URL = "http://192.168.1.17:5000";
-
-const API_URL = `${SERVER_URL}/api`;
 
 // ======================================================
 // TYPES
@@ -142,7 +131,7 @@ export default function HomeScreen() {
       setLoading(true);
 
       const response = await axios.post(
-        `${API_URL}/partners/login`,
+        `${BASE_URL}/api/partners/login`,
         {
           email: email.trim(),
           password,
@@ -212,7 +201,7 @@ setPartner(receivedPartner);
       setParticipantsLoading(true);
 
       const response = await axios.get(
-        `${API_URL}/partners/active-participants`,
+        `${BASE_URL}/api/partners/active-participants`,
         {
           headers: {
             Authorization: `Bearer ${partnerToken}`,
@@ -259,7 +248,7 @@ setPartner(receivedPartner);
     let socket: Socket | null = null;
 
     try {
-      socket = io(SERVER_URL, {
+      socket = io(BASE_URL, {
         transports: ["websocket"],
       });
 

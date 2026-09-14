@@ -1,6 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-
-export const API_URL = "http://192.168.1.18:5000";
+import { BASE_URL } from "../config/api";
 
 export const apiRequest = async (
   endpoint: string,
@@ -21,7 +20,7 @@ export const apiRequest = async (
   };
 
   const response = await fetch(
-    `${API_URL}${endpoint}`,
+    `${BASE_URL}${endpoint}`,
     {
       ...options,
       headers,

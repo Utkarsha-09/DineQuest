@@ -18,8 +18,7 @@ import {
   useRouter,
 } from "expo-router";
 import * as SecureStore from "expo-secure-store";
-
-const API_URL = "http://192.168.1.17:5000";
+import { BASE_URL } from "@/config/api";
 
 export default function ScannerScreen() {
   // Get the session ID passed from the Home screen
@@ -83,7 +82,7 @@ export default function ScannerScreen() {
 
       // Send QR verification request
       const response = await fetch(
-        `${API_URL}/api/quest-completions/partner/verify`,
+        `${BASE_URL}/api/quest-completions/partner/verify`,
         {
           method: "POST",
 

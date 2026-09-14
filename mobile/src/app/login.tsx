@@ -13,8 +13,7 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
-
-const API_URL = "http://192.168.1.17:5000";
+import { BASE_URL } from "../config/api";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -42,7 +41,7 @@ export default function LoginScreen() {
       setLoading(true);
 
       const response = await fetch(
-        `${API_URL}/api/users/login`,
+        `${BASE_URL}/api/users/login`,
         {
           method: "POST",
 

@@ -7,10 +7,11 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 
 const XP_STORAGE_KEY =
   "@dinequest_total_xp";
@@ -45,6 +46,8 @@ type Achievement = {
 };
 
 export default function ProfileScreen() {
+  const router = useRouter();
+
   const [totalXP, setTotalXP] =
     useState(0);
 
@@ -250,13 +253,19 @@ export default function ProfileScreen() {
           </Text>
         </View>
 
-        <View style={styles.profileIcon}>
+        <TouchableOpacity
+          style={styles.profileIcon}
+          activeOpacity={0.8}
+          onPress={() => router.push("/settings")}
+          accessibilityRole="button"
+          accessibilityLabel="Open settings"
+        >
           <Text
             style={styles.profileIconText}
           >
-            ●
+            ⚙
           </Text>
-        </View>
+        </TouchableOpacity>
       </View>
 
       {loading ? (
