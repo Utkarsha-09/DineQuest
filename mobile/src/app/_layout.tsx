@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
+import { UserProvider } from "../context/UserContext";
 
 export default function RootLayout() {
   const router = useRouter();
@@ -34,7 +35,8 @@ export default function RootLayout() {
         firstSegment === "quest-complete" ||
         firstSegment === "active-quest" ||
         firstSegment === "settings" ||
-        firstSegment === "account";
+        firstSegment === "account" ||
+        firstSegment === "design-system-preview";
 
       let token: string | null = null;
 
@@ -110,34 +112,37 @@ export default function RootLayout() {
       <View
         style={{
           flex: 1,
-          backgroundColor: "#08020F",
+          backgroundColor: "#0A0B0D",
           justifyContent: "center",
           alignItems: "center",
         }}
       >
         <ActivityIndicator
           size="large"
-          color="#A83CFF"
+          color="#D4FF00"
         />
       </View>
     );
   }
 
   return (
-    <Stack
-      screenOptions={{
-        headerShown: false,
-        animation: "fade",
-      }}
-    >
-      <Stack.Screen name="login" />
-      <Stack.Screen name="register" />
-      <Stack.Screen name="(tabs)" />
-      <Stack.Screen name="quest-details" />
-      <Stack.Screen name="quest-complete" />
-      <Stack.Screen name="active-quest" />
-      <Stack.Screen name="settings" />
-      <Stack.Screen name="account" />
-    </Stack>
+    <UserProvider>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          animation: "fade",
+        }}
+      >
+        <Stack.Screen name="login" />
+        <Stack.Screen name="register" />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="quest-details" />
+        <Stack.Screen name="quest-complete" />
+        <Stack.Screen name="active-quest" />
+        <Stack.Screen name="settings" />
+        <Stack.Screen name="account" />
+        <Stack.Screen name="design-system-preview" />
+      </Stack>
+    </UserProvider>
   );
 }

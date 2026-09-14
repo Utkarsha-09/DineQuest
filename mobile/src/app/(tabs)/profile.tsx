@@ -1,32 +1,40 @@
-import React, {
-  useCallback,
-  useState,
-} from "react";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
+  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import { useUser } from "../../context/UserContext";
+import {
+  Borders,
+  Colors,
+  Elevation,
+  Radii,
+  Spacing,
+  Typography,
+} from "../../constants/tokens";
+import {
+  AchievementBadge,
+  DineQuestButton,
+  DineQuestCard,
+  LevelBadge,
+  QuestMeta,
+  SectionHeader,
+  XPProgress,
+} from "../../components/dinequest";
 
-const XP_STORAGE_KEY =
-  "@dinequest_total_xp";
-
-const QUESTS_STORAGE_KEY =
-  "@dinequest_completed_quests";
-
-const HISTORY_STORAGE_KEY =
-  "@dinequest_quest_history";
-
-const CURRENT_STREAK_KEY =
-  "@dinequest_current_streak";
-
-const BEST_STREAK_KEY =
-  "@dinequest_best_streak";
+const XP_STORAGE_KEY = "@dinequest_total_xp";
+const QUESTS_STORAGE_KEY = "@dinequest_completed_quests";
+const HISTORY_STORAGE_KEY = "@dinequest_quest_history";
+const CURRENT_STREAK_KEY = "@dinequest_current_streak";
+const BEST_STREAK_KEY = "@dinequest_best_streak";
 
 type QuestHistoryItem = {
   id: string;
@@ -37,115 +45,56 @@ type QuestHistoryItem = {
   completedAt: string;
 };
 
-type Achievement = {
-  id: string;
-  icon: string;
-  title: string;
-  description: string;
-  unlocked: boolean;
-};
-
 export default function ProfileScreen() {
   const router = useRouter();
+  const { user, refreshUser } = useUser();
 
-  const [totalXP, setTotalXP] =
-    useState(0);
+  const [fallbackXP, setFallbackXP] = useState(0);
+  const [fallbackQuests, setFallbackQuests] = useState(0);
+  const [history, setHistory] = useState<QuestHistoryItem[]>([]);
+  const [currentStreak, setCurrentStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [loading, setLoading] = useState(true);
 
-  const [completedQuests, setCompletedQuests] =
-    useState(0);
+  const loadProfileData = useCallback(async () => {
+    try {
+      setLoading(true);
+      await refreshUser();
 
-  const [history, setHistory] =
-    useState<QuestHistoryItem[]>([]);
+      const [
+        savedXP,
+        savedQuestCount,
+        savedHistory,
+        savedCurrentStreak,
+        savedBestStreak,
+      ] = await Promise.all([
+        AsyncStorage.getItem(XP_STORAGE_KEY),
+        AsyncStorage.getItem(QUESTS_STORAGE_KEY),
+        AsyncStorage.getItem(HISTORY_STORAGE_KEY),
+        AsyncStorage.getItem(CURRENT_STREAK_KEY),
+        AsyncStorage.getItem(BEST_STREAK_KEY),
+      ]);
 
-  const [currentStreak, setCurrentStreak] =
-    useState(0);
+      setFallbackXP(savedXP ? Number(savedXP) : 0);
+      setFallbackQuests(savedQuestCount ? Number(savedQuestCount) : 0);
+      setCurrentStreak(savedCurrentStreak ? Number(savedCurrentStreak) : 0);
+      setBestStreak(savedBestStreak ? Number(savedBestStreak) : 0);
 
-  const [bestStreak, setBestStreak] =
-    useState(0);
-
-  const [loading, setLoading] =
-    useState(true);
-
-  const loadProfileData =
-    useCallback(async () => {
-      try {
-        setLoading(true);
-
-        const savedXP =
-          await AsyncStorage.getItem(
-            XP_STORAGE_KEY
-          );
-
-        const savedQuestCount =
-          await AsyncStorage.getItem(
-            QUESTS_STORAGE_KEY
-          );
-
-        const savedHistory =
-          await AsyncStorage.getItem(
-            HISTORY_STORAGE_KEY
-          );
-
-        const savedCurrentStreak =
-          await AsyncStorage.getItem(
-            CURRENT_STREAK_KEY
-          );
-
-        const savedBestStreak =
-          await AsyncStorage.getItem(
-            BEST_STREAK_KEY
-          );
-
-        setTotalXP(
-          savedXP
-            ? Number(savedXP)
-            : 0
-        );
-
-        setCompletedQuests(
-          savedQuestCount
-            ? Number(savedQuestCount)
-            : 0
-        );
-
-        setCurrentStreak(
-          savedCurrentStreak
-            ? Number(
-                savedCurrentStreak
-              )
-            : 0
-        );
-
-        setBestStreak(
-          savedBestStreak
-            ? Number(
-                savedBestStreak
-              )
-            : 0
-        );
-
-        if (savedHistory) {
-          try {
-            setHistory(
-              JSON.parse(
-                savedHistory
-              )
-            );
-          } catch {
-            setHistory([]);
-          }
-        } else {
+      if (savedHistory) {
+        try {
+          setHistory(JSON.parse(savedHistory));
+        } catch {
           setHistory([]);
         }
-      } catch (error) {
-        console.error(
-          "Failed to load profile data:",
-          error
-        );
-      } finally {
-        setLoading(false);
+      } else {
+        setHistory([]);
       }
-    }, []);
+    } catch (error) {
+      console.error("Failed to load profile data:", error);
+    } finally {
+      setLoading(false);
+    }
+  }, [refreshUser]);
 
   useFocusEffect(
     useCallback(() => {
@@ -153,1226 +102,855 @@ export default function ProfileScreen() {
     }, [loadProfileData])
   );
 
+  const totalXP = typeof user?.xp === "number" ? user.xp : fallbackXP;
   const level =
-    Math.floor(totalXP / 500) + 1;
+    typeof user?.level === "number"
+      ? user.level
+      : Math.floor(totalXP / 500) + 1;
+  const adventureScore =
+    typeof user?.adventureScore === "number" ? user.adventureScore : 0;
+  const completedQuests =
+    typeof user?.completedQuests === "number"
+      ? user.completedQuests
+      : fallbackQuests;
+  const badges = Array.isArray(user?.badges) ? user.badges : [];
 
-  const xpInCurrentLevel =
-    totalXP % 500;
+  const explorerName = user?.name || "Explorer";
+  const explorerCity = user?.city || "Active Sector";
+  const globalRank = user?.ranking?.global;
+  const cityRank = user?.ranking?.city;
 
-  const xpToNextLevel =
-    500 - xpInCurrentLevel;
+  const xpInCurrentLevel = totalXP % 500;
+  const xpToNextLevel = 500 - xpInCurrentLevel;
+  const recentHistory = history.slice(0, 5);
 
-  const progress =
-    xpInCurrentLevel / 500;
-
-  /*
-   * =========================
-   * ACHIEVEMENTS
-   * =========================
-   */
-
-  const achievements: Achievement[] = [
-    {
-      id: "first_quest",
-      icon: "🥇",
-      title: "First Quest",
-      description:
-        "Complete your first quest",
-      unlocked:
-        completedQuests >= 1,
-    },
-
-    {
-      id: "xp_hunter",
-      icon: "⚡",
-      title: "XP Hunter",
-      description:
-        "Earn 500 XP",
-      unlocked:
-        totalXP >= 500,
-    },
-
-    {
-      id: "explorer",
-      icon: "🗺️",
-      title: "Explorer",
-      description:
-        "Complete 3 quests",
-      unlocked:
-        completedQuests >= 3,
-    },
-
-    {
-      id: "quest_master",
-      icon: "🔥",
-      title: "Quest Master",
-      description:
-        "Complete 5 quests",
-      unlocked:
-        completedQuests >= 5,
-    },
-
-    {
-      id: "elite_explorer",
-      icon: "👑",
-      title: "Elite Explorer",
-      description:
-        "Earn 1,000 XP",
-      unlocked:
-        totalXP >= 1000,
-    },
-  ];
-
-  const unlockedAchievements =
-    achievements.filter(
-      (achievement) =>
-        achievement.unlocked
-    ).length;
-
-  const recentHistory =
-    history.slice(0, 5);
+  // Compute initials for callsign avatar
+  const initials = explorerName
+    .split(" ")
+    .map((part) => part[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase() || "EX";
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={
-        styles.contentContainer
-      }
-      showsVerticalScrollIndicator={false}
-    >
-      {/* HEADER */}
-
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>
-            MY PROFILE
-          </Text>
-
-          <Text style={styles.subtitle}>
-            Your DineQuest journey
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          style={styles.profileIcon}
-          activeOpacity={0.8}
-          onPress={() => router.push("/settings")}
-          accessibilityRole="button"
-          accessibilityLabel="Open settings"
-        >
-          <Text
-            style={styles.profileIconText}
-          >
-            ⚙
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {loading ? (
-        <View
-          style={styles.loadingContainer}
-        >
-          <ActivityIndicator
-            size="large"
-            color="#A83CFF"
-          />
-        </View>
-      ) : (
-        <>
-          {/* LEVEL CARD */}
-
-          <View style={styles.levelCard}>
-            <View style={styles.levelTop}>
-              <View>
-                <Text
-                  style={styles.levelLabel}
-                >
-                  CURRENT LEVEL
-                </Text>
-
-                <Text
-                  style={styles.levelNumber}
-                >
-                  LEVEL {level}
-                </Text>
-              </View>
-
-              <View style={styles.xpBadge}>
-                <Text
-                  style={styles.xpBadgeText}
-                >
-                  {totalXP} XP
-                </Text>
-              </View>
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* ===================================================
+            A. TOP DOSSIER HEADER
+        =================================================== */}
+        <View style={styles.topHeader}>
+          <View style={styles.headerTitleCol}>
+            <View style={styles.dossierTagRow}>
+              <View style={styles.dossierPulseDot} />
+              <Text style={styles.dossierTagText}>EXPLORER DOSSIER</Text>
             </View>
-
-            <View
-              style={styles.progressHeader}
-            >
-              <Text
-                style={styles.progressText}
-              >
-                {xpInCurrentLevel} / 500 XP
-              </Text>
-
-              <Text
-                style={styles.progressText}
-              >
-                {xpToNextLevel} XP to next
-                level
-              </Text>
-            </View>
-
-            <View
-              style={
-                styles.progressBackground
-              }
-            >
-              <View
-                style={[
-                  styles.progressFill,
-                  {
-                    width: `${progress * 100}%`,
-                  },
-                ]}
+            <Text style={styles.headerName} numberOfLines={1}>
+              {explorerName}
+            </Text>
+            <View style={styles.locationRow}>
+              <Ionicons
+                name="location-sharp"
+                size={12}
+                color={Colors.accentPrimary}
               />
-            </View>
-          </View>
-
-          {/* STATS */}
-
-          <View style={styles.statsRow}>
-            <View style={styles.statCard}>
-              <Text style={styles.statIcon}>
-                ⚡
-              </Text>
-
-              <Text
-                style={styles.statValue}
-              >
-                {totalXP}
-              </Text>
-
-              <Text
-                style={styles.statLabel}
-              >
-                TOTAL XP
-              </Text>
-            </View>
-
-            <View style={styles.statCard}>
-              <Text style={styles.statIcon}>
-                🏆
-              </Text>
-
-              <Text
-                style={styles.statValue}
-              >
-                {completedQuests}
-              </Text>
-
-              <Text
-                style={styles.statLabel}
-              >
-                QUESTS DONE
+              <Text style={styles.locationText}>
+                {explorerCity.toUpperCase()}
               </Text>
             </View>
           </View>
 
-          {/* STREAK */}
-
-          <View style={styles.streakRow}>
-            <View
-              style={styles.streakCard}
-            >
-              <View
-                style={styles.streakIcon}
-              >
-                <Text
-                  style={styles.streakEmoji}
-                >
-                  🔥
-                </Text>
-              </View>
-
-              <Text
-                style={styles.streakValue}
-              >
-                {currentStreak}
-              </Text>
-
-              <Text
-                style={styles.streakLabel}
-              >
-                CURRENT STREAK
-              </Text>
-
-              <Text
-                style={styles.streakDays}
-              >
-                {currentStreak === 1
-                  ? "DAY"
-                  : "DAYS"}
-              </Text>
-            </View>
-
-            <View
-              style={styles.streakCard}
-            >
-              <View
-                style={styles.bestStreakIcon}
-              >
-                <Text
-                  style={styles.streakEmoji}
-                >
-                  🏆
-                </Text>
-              </View>
-
-              <Text
-                style={styles.streakValue}
-              >
-                {bestStreak}
-              </Text>
-
-              <Text
-                style={styles.streakLabel}
-              >
-                BEST STREAK
-              </Text>
-
-              <Text
-                style={styles.streakDays}
-              >
-                {bestStreak === 1
-                  ? "DAY"
-                  : "DAYS"}
-              </Text>
-            </View>
-          </View>
-
-          {/* ACHIEVEMENTS */}
-
-          <View
-            style={
-              styles.achievementsCard
-            }
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open settings and account"
+            onPress={() => router.push("/settings")}
+            style={({ pressed }) => [
+              styles.settingsBtn,
+              pressed && styles.pressed,
+            ]}
           >
-            <View
-              style={
-                styles.achievementsHeader
-              }
+            <Ionicons
+              name="settings-sharp"
+              size={18}
+              color={Colors.textPrimary}
+            />
+          </Pressable>
+        </View>
+
+        {loading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={Colors.accentPrimary} />
+            <Text style={styles.loadingText}>SYNCHRONIZING DOSSIER...</Text>
+          </View>
+        ) : (
+          <>
+            {/* ===================================================
+                B. DOSSIER HERO / IDENTITY CARD
+            =================================================== */}
+            <DineQuestCard
+              variant="default"
+              padding="lg"
+              style={styles.identityCard}
             >
-              <View>
-                <Text
-                  style={styles.sectionLabel}
-                >
-                  ACHIEVEMENTS
-                </Text>
+              <View style={styles.identityTopRow}>
+                {/* Monogram Avatar */}
+                <View style={styles.avatarRing}>
+                  <Text style={styles.avatarInitials}>{initials}</Text>
+                </View>
 
-                <Text
-                  style={
-                    styles.achievementsSubtitle
-                  }
-                >
-                  Unlock badges by exploring
-                </Text>
-              </View>
-
-              <Text
-                style={
-                  styles.achievementCount
-                }
-              >
-                {unlockedAchievements}/
-                {achievements.length}
-              </Text>
-            </View>
-
-            {achievements.map(
-              (achievement) => (
-                <View
-                  key={achievement.id}
-                  style={[
-                    styles.achievementItem,
-                    achievement.unlocked &&
-                      styles.achievementUnlocked,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.achievementIcon,
-                      !achievement.unlocked &&
-                        styles.achievementLockedIcon,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.achievementEmoji,
-                        !achievement.unlocked &&
-                          styles.lockedEmoji,
-                      ]}
-                    >
-                      {achievement.icon}
+                {/* Explorer Callout */}
+                <View style={styles.identityTextCol}>
+                  <View style={styles.callsignTag}>
+                    <Text style={styles.callsignText}>
+                      AGENT ID: #{user?.id ? user.id.slice(-6).toUpperCase() : "ONLINE"}
                     </Text>
                   </View>
-
-                  <View
-                    style={
-                      styles.achievementInfo
-                    }
-                  >
-                    <Text
-                      style={
-                        styles.achievementTitle
-                      }
-                    >
-                      {achievement.title}
-                    </Text>
-
-                    <Text
-                      style={
-                        styles.achievementDescription
-                      }
-                    >
-                      {achievement.description}
-                    </Text>
-                  </View>
-
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      achievement.unlocked &&
-                        styles.statusBadgeUnlocked,
-                    ]}
-                  >
-                    <Text
-                      style={
-                        styles.statusText
-                      }
-                    >
-                      {achievement.unlocked
-                        ? "✓"
-                        : "🔒"}
-                    </Text>
+                  <Text style={styles.identityName} numberOfLines={1}>
+                    {explorerName}
+                  </Text>
+                  <View style={styles.badgeRow}>
+                    <LevelBadge level={level} size="sm" />
+                    {cityRank ? (
+                      <View style={styles.cityRankPill}>
+                        <Ionicons
+                          name="ribbon"
+                          size={11}
+                          color={Colors.accentReward}
+                        />
+                        <Text style={styles.cityRankText}>
+                          #{cityRank} IN {explorerCity.toUpperCase()}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                 </View>
-              )
-            )}
-          </View>
-
-          {/* QUEST HISTORY */}
-
-          <View
-            style={styles.historyCard}
-          >
-            <View
-              style={styles.historyHeader}
-            >
-              <View>
-                <Text
-                  style={styles.sectionLabel}
-                >
-                  QUEST HISTORY
-                </Text>
-
-                <Text
-                  style={
-                    styles.historySubtitle
-                  }
-                >
-                  Your completed adventures
-                </Text>
               </View>
 
-              <Text
-                style={styles.historyCount}
-              >
-                {history.length}
-              </Text>
+              <View style={styles.cardDivider} />
+
+              {/* XP Progression Bar */}
+              <View style={styles.progressionBlock}>
+                <View style={styles.progressionLabels}>
+                  <Text style={styles.progressionCategory}>
+                    LEVEL PROGRESSION
+                  </Text>
+                  <Text style={styles.progressionToNext}>
+                    {xpToNextLevel} XP TO LEVEL {level + 1}
+                  </Text>
+                </View>
+
+                <XPProgress
+                  currentXP={xpInCurrentLevel}
+                  targetXP={500}
+                  level={level}
+                  color="lime"
+                  showLabels={false}
+                  height={8}
+                />
+
+                <View style={styles.xpFooterRow}>
+                  <Text style={styles.xpFooterCurrent}>
+                    {xpInCurrentLevel} / 500 XP
+                  </Text>
+                  <Text style={styles.xpFooterTotal}>
+                    TOTAL: {totalXP.toLocaleString()} XP
+                  </Text>
+                </View>
+              </View>
+            </DineQuestCard>
+
+            {/* ===================================================
+                C. TACTICAL TELEMETRY GRID (4 METRICS)
+            =================================================== */}
+            <View style={styles.metricsGrid}>
+              {/* Metric 1: Adventure Score */}
+              <View style={styles.metricCell}>
+                <Text style={styles.metricLabel}>ADV. SCORE</Text>
+                <Text style={[styles.metricValue, styles.valueLime]}>
+                  {adventureScore}
+                </Text>
+                <Text style={styles.metricSub}>RATING</Text>
+              </View>
+
+              <View style={styles.gridDivider} />
+
+              {/* Metric 2: Completed Quests */}
+              <View style={styles.metricCell}>
+                <Text style={styles.metricLabel}>MISSIONS</Text>
+                <Text style={styles.metricValue}>{completedQuests}</Text>
+                <Text style={styles.metricSub}>VERIFIED</Text>
+              </View>
+
+              <View style={styles.gridDivider} />
+
+              {/* Metric 3: Daily Streak */}
+              <View style={styles.metricCell}>
+                <Text style={styles.metricLabel}>STREAK</Text>
+                <Text style={[styles.metricValue, styles.valueAmber]}>
+                  {currentStreak}D
+                </Text>
+                <Text style={styles.metricSub}>CONSECUTIVE</Text>
+              </View>
+
+              <View style={styles.gridDivider} />
+
+              {/* Metric 4: Global Rank */}
+              <View style={styles.metricCell}>
+                <Text style={styles.metricLabel}>RANK</Text>
+                <Text style={styles.metricValue}>
+                  {globalRank ? `#${globalRank}` : "—"}
+                </Text>
+                <Text style={styles.metricSub}>GLOBAL</Text>
+              </View>
             </View>
 
-            {recentHistory.length === 0 ? (
-              <View
-                style={styles.emptyHistory}
-              >
-                <Text
-                  style={styles.emptyIcon}
-                >
-                  🗺️
-                </Text>
+            {/* ===================================================
+                D. EXPLORER STREAK CARD
+            =================================================== */}
+            <DineQuestCard
+              variant="default"
+              padding="md"
+              style={styles.streakCard}
+            >
+              <View style={styles.streakCardInner}>
+                <View style={styles.streakIconBox}>
+                  <Text style={styles.streakEmoji}>🔥</Text>
+                </View>
 
-                <Text
-                  style={styles.emptyTitle}
-                >
-                  No quests yet
-                </Text>
-
-                <Text
-                  style={styles.emptyText}
-                >
-                  Complete your first quest
-                  to see it here.
-                </Text>
-              </View>
-            ) : (
-              recentHistory.map(
-                (quest, index) => (
-                  <View
-                    key={`${quest.id}-${index}`}
-                    style={
-                      styles.historyItem
-                    }
-                  >
-                    <View
-                      style={
-                        styles.historyIcon
-                      }
-                    >
-                      <Text
-                        style={
-                          styles.historyEmoji
-                        }
-                      >
-                        {quest.icon}
-                      </Text>
-                    </View>
-
-                    <View
-                      style={
-                        styles.historyInfo
-                      }
-                    >
-                      <Text
-                        style={
-                          styles.historyCategory
-                        }
-                      >
-                        {quest.category.toUpperCase()}
-                      </Text>
-
-                      <Text
-                        style={
-                          styles.historyTitle
-                        }
-                        numberOfLines={2}
-                      >
-                        {quest.title}
-                      </Text>
-
-                      <Text
-                        style={
-                          styles.completedText
-                        }
-                      >
-                        ✓ Completed
-                      </Text>
-                    </View>
-
-                    <View
-                      style={
-                        styles.historyXP
-                      }
-                    >
-                      <Text
-                        style={
-                          styles.historyXPValue
-                        }
-                      >
-                        +{quest.xp}
-                      </Text>
-
-                      <Text
-                        style={
-                          styles.historyXPLabel
-                        }
-                      >
-                        XP
-                      </Text>
+                <View style={styles.streakInfo}>
+                  <View style={styles.streakHeaderRow}>
+                    <Text style={styles.streakTitle}>DAILY STREAK TELEMETRY</Text>
+                    <View style={styles.streakActiveTag}>
+                      <Text style={styles.streakActiveText}>ACTIVE</Text>
                     </View>
                   </View>
-                )
-              )
-            )}
-          </View>
 
-          {/* JOURNEY CARD */}
+                  <Text style={styles.streakCountText}>
+                    {currentStreak} {currentStreak === 1 ? "DAY" : "DAYS"} CURRENT
+                    {"  •  "}
+                    {bestStreak} {bestStreak === 1 ? "DAY" : "DAYS"} BEST
+                  </Text>
 
-          <View
-            style={styles.journeyCard}
-          >
-            <Text
-              style={styles.sectionLabel}
-            >
-              YOUR JOURNEY
-            </Text>
-
-            <Text
-              style={styles.journeyTitle}
-            >
-              Keep exploring, keep earning.
-            </Text>
-
-            <Text
-              style={styles.journeySubtitle}
-            >
-              Complete more quests around
-              your city to level up and
-              unlock new adventures.
-            </Text>
-
-            <View
-              style={styles.journeyDivider}
-            />
-
-            <View
-              style={styles.journeyRow}
-            >
-              <View
-                style={styles.journeyDot}
-              >
-                <Text
-                  style={
-                    styles.journeyDotText
-                  }
-                >
-                  ✓
-                </Text>
+                  <Text style={styles.streakMotivation}>
+                    {currentStreak >= 3
+                      ? "Unstoppable explorer momentum! City sectors active."
+                      : "Complete urban quests daily to expand your exploration streak."}
+                  </Text>
+                </View>
               </View>
+            </DineQuestCard>
 
-              <View
-                style={styles.journeyInfo}
-              >
-                <Text
-                  style={
-                    styles.journeyItemTitle
-                  }
-                >
-                  Quests completed
-                </Text>
+            {/* ===================================================
+                E. BADGES & ACCOLADES (Authoritative Only)
+            =================================================== */}
+            <View style={styles.sectionBlock}>
+              <SectionHeader
+                title="Mission Accolades"
+                subtitle="Authoritative badges unlocked on urban missions"
+                badge={badges.length}
+              />
 
-                <Text
-                  style={
-                    styles.journeyItemText
-                  }
+              {badges.length === 0 ? (
+                <DineQuestCard
+                  variant="default"
+                  padding="lg"
+                  style={styles.emptyCard}
                 >
-                  {completedQuests} adventures
-                  completed
-                </Text>
-              </View>
+                  <View style={styles.emptyIconCircle}>
+                    <Ionicons
+                      name="ribbon-outline"
+                      size={28}
+                      color={Colors.textTertiary}
+                    />
+                  </View>
+                  <Text style={styles.emptyTitle}>NO ACCOLADES YET</Text>
+                  <Text style={styles.emptyDescription}>
+                    Complete tactical missions around your city to earn and
+                    unlock official DineQuest badges.
+                  </Text>
+                </DineQuestCard>
+              ) : (
+                <View style={styles.badgeList}>
+                  {badges.map((badge, index) => (
+                    <AchievementBadge
+                      key={badge._id || badge.id || `badge-${index}`}
+                      badge={{
+                        id: badge.id || badge._id,
+                        name: badge.name,
+                        description: badge.description,
+                        icon: badge.icon,
+                        unlocked: true,
+                      }}
+                      compact={badges.length > 2}
+                      style={styles.badgeItem}
+                    />
+                  ))}
+                </View>
+              )}
             </View>
 
-            <View
-              style={styles.journeyRow}
-            >
-              <View
-                style={styles.journeyDot}
-              >
-                <Text
-                  style={
-                    styles.journeyDotText
-                  }
-                >
-                  ⚡
-                </Text>
-              </View>
+            {/* ===================================================
+                F. MISSION HISTORY (Preserved Storage)
+            =================================================== */}
+            <View style={styles.sectionBlock}>
+              <SectionHeader
+                title="Mission History"
+                subtitle="Recent completed operations and XP yield"
+                badge={history.length}
+              />
 
-              <View
-                style={styles.journeyInfo}
-              >
-                <Text
-                  style={
-                    styles.journeyItemTitle
-                  }
+              {recentHistory.length === 0 ? (
+                <DineQuestCard
+                  variant="default"
+                  padding="lg"
+                  style={styles.emptyCard}
                 >
-                  XP earned
-                </Text>
+                  <View style={styles.emptyIconCircle}>
+                    <Ionicons
+                      name="map-outline"
+                      size={28}
+                      color={Colors.textTertiary}
+                    />
+                  </View>
+                  <Text style={styles.emptyTitle}>NO MISSIONS LOGGED</Text>
+                  <Text style={styles.emptyDescription}>
+                    Your completed missions will appear here with timestamps
+                    and harvested XP telemetry.
+                  </Text>
+                </DineQuestCard>
+              ) : (
+                <View style={styles.historyList}>
+                  {recentHistory.map((item, index) => (
+                    <DineQuestCard
+                      key={`${item.id}-${index}`}
+                      variant="default"
+                      padding="md"
+                      style={styles.historyCard}
+                    >
+                      <View style={styles.historyRow}>
+                        <View style={styles.historyIconBox}>
+                          <Text style={styles.historyIconEmoji}>
+                            {item.icon || "🗺️"}
+                          </Text>
+                        </View>
 
-                <Text
-                  style={
-                    styles.journeyItemText
-                  }
-                >
-                  {totalXP} XP collected
-                </Text>
-              </View>
+                        <View style={styles.historyDetailsCol}>
+                          <Text style={styles.historyCategory}>
+                            {item.category.toUpperCase()}
+                          </Text>
+                          <Text style={styles.historyTitle} numberOfLines={1}>
+                            {item.title}
+                          </Text>
+                          <View style={styles.historyVerifiedRow}>
+                            <Ionicons
+                              name="checkmark-circle"
+                              size={12}
+                              color={Colors.accentSuccess}
+                            />
+                            <Text style={styles.historyVerifiedText}>
+                              Verified •{" "}
+                              {item.completedAt
+                                ? new Date(item.completedAt).toLocaleDateString()
+                                : "Completed"}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.historyXPBadge}>
+                          <Ionicons
+                            name="flash"
+                            size={12}
+                            color={Colors.accentReward}
+                          />
+                          <Text style={styles.historyXPText}>
+                            +{item.xp} XP
+                          </Text>
+                        </View>
+                      </View>
+                    </DineQuestCard>
+                  ))}
+                </View>
+              )}
             </View>
 
-            <View
-              style={styles.journeyRow}
-            >
-              <View
-                style={styles.journeyDot}
-              >
-                <Text
-                  style={
-                    styles.journeyDotText
-                  }
-                >
-                  🔥
-                </Text>
-              </View>
+            {/* ===================================================
+                G. QUICK SETTINGS & EXPLORATION LINKS
+            =================================================== */}
+            <View style={styles.footerActions}>
+              <DineQuestButton
+                label="ACCOUNT & PROFILE SETTINGS"
+                variant="secondary"
+                size="md"
+                icon="settings-outline"
+                onPress={() => router.push("/settings")}
+                style={styles.footerActionBtn}
+              />
 
-              <View
-                style={styles.journeyInfo}
-              >
-                <Text
-                  style={
-                    styles.journeyItemTitle
-                  }
-                >
-                  Exploration streak
-                </Text>
+              <DineQuestButton
+                label="CONTINUE EXPLORING SECTORS →"
+                variant="ghost"
+                size="sm"
+                onPress={() => router.push("/(tabs)/explore")}
+                style={styles.footerActionBtn}
+              />
 
-                <Text
-                  style={
-                    styles.journeyItemText
-                  }
-                >
-                  {currentStreak} day
-                  {currentStreak === 1
-                    ? ""
-                    : "s"} current •{" "}
-                  {bestStreak} day
-                  {bestStreak === 1
-                    ? ""
-                    : "s"} best
-                </Text>
-              </View>
+              <Text style={styles.telemetryFootnote}>
+                Explorer state authoritative • Synchronized with DineQuest network
+              </Text>
             </View>
-          </View>
-        </>
-      )}
-    </ScrollView>
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.canvas,
+  },
   container: {
     flex: 1,
-    backgroundColor: "#08020F",
   },
-
   contentContainer: {
-    paddingHorizontal: 18,
-    paddingTop: 20,
-    paddingBottom: 120,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.huge + 60,
   },
 
-  header: {
+  /* ---------------------------------------------------
+     TOP HEADER
+  --------------------------------------------------- */
+  topHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 24,
+    marginBottom: Spacing.lg,
   },
-
-  title: {
-    color: "#FFFFFF",
-    fontSize: 28,
-    fontWeight: "900",
-    letterSpacing: 0.5,
+  headerTitleCol: {
+    flex: 1,
   },
-
-  subtitle: {
-    color: "#9787A5",
-    fontSize: 13,
-    marginTop: 5,
+  dossierTagRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    marginBottom: Spacing.xxs,
   },
-
-  profileIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: 17,
-    backgroundColor: "#160923",
-    borderWidth: 1.5,
-    borderColor: "#7432A5",
+  dossierPulseDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.accentPrimary,
+  },
+  dossierTagText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.widest,
+  },
+  headerName: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h2,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginBottom: 2,
+  },
+  locationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  locationText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
+  },
+  settingsBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surfaceInteractive,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
     alignItems: "center",
     justifyContent: "center",
+    marginLeft: Spacing.md,
+  },
+  pressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.97 }],
   },
 
-  profileIconText: {
-    color: "#B96AFF",
-    fontSize: 26,
-  },
-
+  /* ---------------------------------------------------
+     LOADING STATE
+  --------------------------------------------------- */
   loadingContainer: {
-    height: 300,
+    paddingVertical: Spacing.huge,
     alignItems: "center",
     justifyContent: "center",
+    gap: Spacing.md,
+  },
+  loadingText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
   },
 
-  levelCard: {
-    padding: 20,
-    borderRadius: 22,
-    backgroundColor: "#160923",
-    borderWidth: 1.5,
-    borderColor: "#7B32B0",
+  /* ---------------------------------------------------
+     IDENTITY CARD
+  --------------------------------------------------- */
+  identityCard: {
+    marginBottom: Spacing.md,
   },
-
-  levelTop: {
+  identityTopRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    gap: Spacing.md,
   },
-
-  levelLabel: {
-    color: "#A58CB8",
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1,
+  avatarRing: {
+    width: 58,
+    height: 58,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: Borders.medium,
+    borderColor: Colors.accentPrimary,
+    alignItems: "center",
+    justifyContent: "center",
+    ...Elevation.card,
   },
-
-  levelNumber: {
-    color: "#FFFFFF",
-    fontSize: 23,
-    fontWeight: "900",
-    marginTop: 4,
+  avatarInitials: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wide,
   },
-
-  xpBadge: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: "#29103D",
-    borderWidth: 1,
-    borderColor: "#8B2CFF",
-  },
-
-  xpBadgeText: {
-    color: "#FFB52B",
-    fontSize: 12,
-    fontWeight: "900",
-  },
-
-  progressHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 22,
-    marginBottom: 8,
-  },
-
-  progressText: {
-    color: "#A899B4",
-    fontSize: 10,
-    fontWeight: "700",
-  },
-
-  progressBackground: {
-    height: 9,
-    borderRadius: 10,
-    backgroundColor: "#2A123B",
-    overflow: "hidden",
-  },
-
-  progressFill: {
-    height: "100%",
-    borderRadius: 10,
-    backgroundColor: "#A83CFF",
-  },
-
-  statsRow: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 14,
-  },
-
-  statCard: {
+  identityTextCol: {
     flex: 1,
-    paddingVertical: 20,
-    borderRadius: 18,
-    backgroundColor: "#12071E",
-    borderWidth: 1,
-    borderColor: "#3D2453",
+  },
+  callsignTag: {
+    marginBottom: 2,
+  },
+  callsignText: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+    fontFamily: "monospace",
+  },
+  identityName: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.black,
+    marginBottom: Spacing.xs,
+  },
+  badgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    flexWrap: "wrap",
+  },
+  cityRankPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.accentRewardMuted,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 2,
+    borderRadius: Radii.sm,
+    gap: 3,
+  },
+  cityRankText: {
+    color: Colors.accentReward,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  cardDivider: {
+    height: 1,
+    backgroundColor: Colors.borderSubtle,
+    marginVertical: Spacing.md,
+  },
+
+  /* PROGRESSION BLOCK */
+  progressionBlock: {
+    width: "100%",
+  },
+  progressionLabels: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.xs,
+  },
+  progressionCategory: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  progressionToNext: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.semiBold,
+  },
+  xpFooterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: Spacing.xs,
+  },
+  xpFooterCurrent: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.bold,
+  },
+  xpFooterTotal: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.medium,
+  },
+
+  /* ---------------------------------------------------
+     METRICS GRID
+  --------------------------------------------------- */
+  metricsGrid: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.xs,
+    marginBottom: Spacing.md,
+    ...Elevation.card,
+  },
+  metricCell: {
+    flex: 1,
     alignItems: "center",
   },
-
-  statIcon: {
-    fontSize: 23,
-    marginBottom: 7,
+  metricLabel: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+    marginBottom: 4,
+  },
+  metricValue: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h4,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.tight,
+    marginBottom: 2,
+  },
+  valueLime: {
+    color: Colors.accentPrimary,
+  },
+  valueAmber: {
+    color: Colors.accentReward,
+  },
+  metricSub: {
+    color: Colors.textTertiary,
+    fontSize: 8,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
+  },
+  gridDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: Colors.borderSubtle,
   },
 
-  statValue: {
-    color: "#FFFFFF",
-    fontSize: 23,
-    fontWeight: "900",
-  },
-
-  statLabel: {
-    color: "#9787A5",
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.8,
-    marginTop: 4,
-  },
-
-  /* =========================
-     STREAK
-  ========================= */
-
-  streakRow: {
-    flexDirection: "row",
-    gap: 12,
-    marginTop: 14,
-  },
-
+  /* ---------------------------------------------------
+     STREAK CARD
+  --------------------------------------------------- */
   streakCard: {
-    flex: 1,
-    paddingVertical: 17,
-    borderRadius: 18,
-    backgroundColor: "#160923",
-    borderWidth: 1,
-    borderColor: "#63328A",
-    alignItems: "center",
+    marginBottom: Spacing.lg,
   },
-
-  streakIcon: {
-    width: 43,
-    height: 43,
-    borderRadius: 14,
-    backgroundColor: "#29103D",
+  streakCardInner: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    gap: Spacing.md,
   },
-
-  bestStreakIcon: {
-    width: 43,
-    height: 43,
-    borderRadius: 14,
-    backgroundColor: "#29103D",
+  streakIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.accentRewardMuted,
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(255, 184, 0, 0.3)",
     alignItems: "center",
     justifyContent: "center",
   },
-
   streakEmoji: {
-    fontSize: 23,
+    fontSize: 22,
   },
-
-  streakValue: {
-    color: "#FFFFFF",
-    fontSize: 24,
-    fontWeight: "900",
-    marginTop: 7,
-  },
-
-  streakLabel: {
-    color: "#C179FF",
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.7,
-    marginTop: 3,
-  },
-
-  streakDays: {
-    color: "#FFB52B",
-    fontSize: 9,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-
-  /* =========================
-     ACHIEVEMENTS
-  ========================= */
-
-  achievementsCard: {
-    marginTop: 14,
-    padding: 20,
-    borderRadius: 20,
-    backgroundColor: "#12071E",
-    borderWidth: 1,
-    borderColor: "#3D2453",
-  },
-
-  achievementsHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-
-  sectionLabel: {
-    color: "#C179FF",
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1,
-  },
-
-  achievementsSubtitle: {
-    color: "#756580",
-    fontSize: 11,
-    marginTop: 4,
-  },
-
-  achievementCount: {
-    color: "#FFB52B",
-    fontSize: 16,
-    fontWeight: "900",
-  },
-
-  achievementItem: {
-    minHeight: 70,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    marginBottom: 8,
-    borderRadius: 15,
-    backgroundColor: "#0D0616",
-    borderWidth: 1,
-    borderColor: "#281635",
-    opacity: 0.55,
-  },
-
-  achievementUnlocked: {
-    opacity: 1,
-    borderColor: "#63328A",
-    backgroundColor: "#160923",
-  },
-
-  achievementIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    backgroundColor: "#29103D",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  achievementLockedIcon: {
-    backgroundColor: "#17101D",
-  },
-
-  achievementEmoji: {
-    fontSize: 23,
-  },
-
-  lockedEmoji: {
-    opacity: 0.35,
-  },
-
-  achievementInfo: {
+  streakInfo: {
     flex: 1,
-    marginLeft: 12,
+  },
+  streakHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 2,
+  },
+  streakTitle: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  streakActiveTag: {
+    backgroundColor: Colors.accentRewardMuted,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 1,
+    borderRadius: Radii.sm,
+  },
+  streakActiveText: {
+    color: Colors.accentReward,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+  },
+  streakCountText: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.body,
+    fontWeight: Typography.weights.black,
+    marginBottom: 2,
+  },
+  streakMotivation: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+    lineHeight: Typography.lineHeights.meta,
   },
 
-  achievementTitle: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
+  /* ---------------------------------------------------
+     SECTIONS: BADGES & HISTORY
+  --------------------------------------------------- */
+  sectionBlock: {
+    marginBottom: Spacing.xl,
   },
-
-  achievementDescription: {
-    color: "#8F7DA0",
-    fontSize: 10,
-    marginTop: 3,
+  badgeList: {
+    gap: Spacing.sm,
   },
-
-  statusBadge: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: "#211624",
+  badgeItem: {
+    width: "100%",
+  },
+  emptyCard: {
     alignItems: "center",
     justifyContent: "center",
+    paddingVertical: Spacing.xl,
   },
-
-  statusBadgeUnlocked: {
-    backgroundColor: "#29103D",
-  },
-
-  statusText: {
-    fontSize: 14,
-  },
-
-  /* =========================
-     HISTORY
-  ========================= */
-
-  historyCard: {
-    marginTop: 14,
-    padding: 20,
-    borderRadius: 20,
-    backgroundColor: "#12071E",
-    borderWidth: 1,
-    borderColor: "#3D2453",
-  },
-
-  historyHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-
-  historySubtitle: {
-    color: "#756580",
-    fontSize: 11,
-    marginTop: 4,
-  },
-
-  historyCount: {
-    color: "#FFFFFF",
-    fontSize: 20,
-    fontWeight: "900",
-  },
-
-  emptyHistory: {
-    alignItems: "center",
-    paddingVertical: 25,
-  },
-
-  emptyIcon: {
-    fontSize: 32,
-  },
-
-  emptyTitle: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "900",
-    marginTop: 8,
-  },
-
-  emptyText: {
-    color: "#756580",
-    fontSize: 11,
-    marginTop: 4,
-    textAlign: "center",
-  },
-
-  historyItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 13,
-    borderTopWidth: 1,
-    borderTopColor: "#2A1738",
-  },
-
-  historyIcon: {
+  emptyIconCircle: {
     width: 48,
     height: 48,
-    borderRadius: 15,
-    backgroundColor: "#29103D",
+    borderRadius: Radii.full,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
     alignItems: "center",
     justifyContent: "center",
+    marginBottom: Spacing.sm,
   },
-
-  historyEmoji: {
-    fontSize: 24,
+  emptyTitle: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+    marginBottom: 4,
   },
-
-  historyInfo: {
-    flex: 1,
-    marginLeft: 12,
-    paddingRight: 8,
+  emptyDescription: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.meta,
+    lineHeight: Typography.lineHeights.meta,
+    textAlign: "center",
+    maxWidth: 280,
   },
-
-  historyCategory: {
-    color: "#A83CFF",
-    fontSize: 8,
-    fontWeight: "900",
-    letterSpacing: 0.8,
+  historyList: {
+    gap: Spacing.xs,
   },
-
-  historyTitle: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "900",
-    marginTop: 3,
+  historyCard: {
+    width: "100%",
   },
-
-  completedText: {
-    color: "#7DCA9A",
-    fontSize: 9,
-    fontWeight: "800",
-    marginTop: 4,
-  },
-
-  historyXP: {
-    alignItems: "flex-end",
-  },
-
-  historyXPValue: {
-    color: "#FFB52B",
-    fontSize: 14,
-    fontWeight: "900",
-  },
-
-  historyXPLabel: {
-    color: "#756580",
-    fontSize: 8,
-    fontWeight: "900",
-    marginTop: 1,
-  },
-
-  /* =========================
-     JOURNEY
-  ========================= */
-
-  journeyCard: {
-    marginTop: 14,
-    padding: 20,
-    borderRadius: 20,
-    backgroundColor: "#12071E",
-    borderWidth: 1,
-    borderColor: "#3D2453",
-  },
-
-  journeyTitle: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "900",
-    marginTop: 8,
-  },
-
-  journeySubtitle: {
-    color: "#9787A5",
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 6,
-  },
-
-  journeyDivider: {
-    height: 1,
-    backgroundColor: "#2F1A3F",
-    marginVertical: 18,
-  },
-
-  journeyRow: {
+  historyRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: 15,
+    gap: Spacing.md,
   },
-
-  journeyDot: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "#29103D",
-    borderWidth: 1,
-    borderColor: "#7B32B0",
+  historyIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
   },
-
-  journeyDotText: {
-    color: "#B96AFF",
-    fontSize: 16,
-    fontWeight: "900",
+  historyIconEmoji: {
+    fontSize: 20,
   },
-
-  journeyInfo: {
+  historyDetailsCol: {
     flex: 1,
   },
-
-  journeyItemTitle: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
+  historyCategory: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wider,
+    marginBottom: 2,
+  },
+  historyTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
+    marginBottom: 2,
+  },
+  historyVerifiedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  historyVerifiedText: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.medium,
+  },
+  historyXPBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.accentRewardMuted,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 3,
+    borderRadius: Radii.sm,
+    gap: 2,
+  },
+  historyXPText: {
+    color: Colors.accentReward,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
   },
 
-  journeyItemText: {
-    color: "#8F7DA0",
-    fontSize: 11,
-    marginTop: 3,
+  /* ---------------------------------------------------
+     FOOTER ACTIONS
+  --------------------------------------------------- */
+  footerActions: {
+    alignItems: "center",
+    paddingTop: Spacing.xs,
+    gap: Spacing.sm,
+  },
+  footerActionBtn: {
+    width: "100%",
+  },
+  telemetryFootnote: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.medium,
+    textAlign: "center",
+    marginTop: Spacing.xs,
   },
 });

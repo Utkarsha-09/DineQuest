@@ -1,24 +1,33 @@
 import React, { useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import {
-  useLocalSearchParams,
-  useRouter,
-} from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { apiRequest } from "../services/api";
+import {
+  Borders,
+  Colors,
+  Elevation,
+  Radii,
+  Spacing,
+  Typography,
+} from "../constants/tokens";
+import {
+  DineQuestButton,
+  DineQuestCard,
+  QuestMeta,
+  SectionHeader,
+} from "../components/dinequest";
 
 export default function QuestDetailsScreen() {
   const router = useRouter();
-
   const [starting, setStarting] = useState(false);
 
   const {
@@ -28,6 +37,14 @@ export default function QuestDetailsScreen() {
     xp = "100",
     distance = "0.5 km",
     icon = "⭐",
+    description,
+    experienceId,
+    experienceName,
+    address,
+    city,
+    difficulty,
+    questType,
+    badgeName,
   } = useLocalSearchParams<{
     id?: string;
     title?: string;
@@ -35,6 +52,14 @@ export default function QuestDetailsScreen() {
     xp?: string;
     distance?: string;
     icon?: string;
+    description?: string;
+    experienceId?: string;
+    experienceName?: string;
+    address?: string;
+    city?: string;
+    difficulty?: string;
+    questType?: string;
+    badgeName?: string;
   }>();
 
   const questId = String(id);
@@ -43,62 +68,33 @@ export default function QuestDetailsScreen() {
   const questXP = String(xp);
   const questDistance = String(distance);
   const questIcon = String(icon);
+  const questDifficulty = String(difficulty || "Medium");
+  const venueTitle = String(experienceName || questTitle);
+  const venueAddress = String(address || "Registered sector partner venue");
+  const venueCity = String(city || "Local Sector");
 
-  // ======================================================
-  // QUEST DESCRIPTION
-  // ======================================================
+  const getObjectiveDescription = () => {
+    if (description && description.trim().length > 0) {
+      return description;
+    }
 
-  const getDescription = () => {
-    switch (questCategory) {
-      case "Cafe":
-        return "Discover a local cafe, complete the challenge and earn XP while exploring your city.";
-
-      case "Sports":
-        return "Visit this sports location, complete the challenge and prove your explorer skills.";
-
-      case "Food":
-        return "Explore a local food spot, experience something new and complete this food adventure.";
-
-      case "Outdoor":
-        return "Step outside and explore the city. Complete this outdoor challenge to earn your reward.";
-
-      case "Events":
-        return "Discover something happening around you and complete this special DineQuest experience.";
-
+    switch (questCategory.toLowerCase()) {
+      case "cafe":
+      case "coffee":
+        return "Travel to the featured cafe, experience their signature roast or blend, and verify your coordinates to complete the mission.";
+      case "sports":
+        return "Reach the designated sports arena or turf, participate in the local activity challenge, and verify your presence.";
+      case "food":
+      case "restaurant":
+        return "Explore this culinary destination, taste their local specialty, and scan the partner QR checkpoint.";
+      case "outdoor":
+        return "Step into the city, navigate to the target waypoint, and log your arrival to secure expedition XP.";
+      case "events":
+        return "Attend the scheduled cultural or community gathering and complete the verification objective.";
       default:
-        return "Complete this adventure and earn XP while discovering something new around you.";
+        return "Reach the designated coordinates, complete the required local challenge, and claim your exploration reward.";
     }
   };
-
-  // ======================================================
-  // QUEST CHALLENGE
-  // ======================================================
-
-  const getChallenge = () => {
-    switch (questCategory) {
-      case "Cafe":
-        return "Visit the location and discover the featured cafe experience.";
-
-      case "Sports":
-        return "Reach the sports location and complete the activity challenge.";
-
-      case "Food":
-        return "Visit the food location and complete your local food exploration.";
-
-      case "Outdoor":
-        return "Reach the destination and complete the outdoor exploration challenge.";
-
-      case "Events":
-        return "Visit the event location and complete the featured experience.";
-
-      default:
-        return "Reach the destination and complete the quest.";
-    }
-  };
-
-  // ======================================================
-  // START QUEST
-  // ======================================================
 
   const startQuest = async () => {
     if (starting) {
@@ -108,107 +104,57 @@ export default function QuestDetailsScreen() {
     try {
       setStarting(true);
 
-      // ----------------------------------------------
-      // GET LOGGED-IN EXPLORER TOKEN
-      // ----------------------------------------------
-
-      const token = await AsyncStorage.getItem(
-        "explorerToken"
-      );
+      const token = await AsyncStorage.getItem("explorerToken");
 
       if (!token) {
         Alert.alert(
-          "Login Required",
-          "Your login session was not found. Please log in again.",
+          "Authentication Required",
+          "Your Explorer login token was not found. Please log in again to begin quests.",
           [
             {
-              text: "LOGIN",
+              text: "LOG IN",
               onPress: () => {
                 router.replace("/login");
               },
             },
           ]
         );
-
         return;
       }
 
-      console.log(
-        "Starting quest:",
-        questId
-      );
+      console.log("Starting quest session for:", questId);
 
-      // ----------------------------------------------
-      // START QUEST SESSION
-      // apiRequest handles the authenticated request
-      // ----------------------------------------------
+      const result = await apiRequest("/api/quest-sessions", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          questId,
+        }),
+      });
 
-      const result = await apiRequest(
-        "/api/quest-sessions",
-        {
-          method: "POST",
-
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-
-          body: JSON.stringify({
-            questId,
-          }),
-        }
-      );
-
-      console.log(
-        "Start quest response:",
-        result
-      );
-
-      // ----------------------------------------------
-      // CHECK SERVER RESPONSE
-      // ----------------------------------------------
+      console.log("Start quest response:", result);
 
       if (!result) {
-        throw new Error(
-          "No response received from server."
-        );
+        throw new Error("No response received from server.");
       }
 
-      if (
-        result.message ===
-        "Authentication required"
-      ) {
-        throw new Error(
-          "Your login session has expired. Please log in again."
-        );
+      if (result.message === "Authentication required") {
+        throw new Error("Your login session has expired. Please log in again.");
       }
 
-      // ----------------------------------------------
-      // GET SESSION ID
-      // ----------------------------------------------
-
-      const sessionId =
-        result.session?._id;
+      const sessionId = result.session?._id;
 
       if (!sessionId) {
-        throw new Error(
-          result.message ||
-            "Quest could not be started."
-        );
+        throw new Error(result.message || "Quest session could not be initialized.");
       }
 
-      console.log(
-        "Quest session started successfully:",
-        sessionId
-      );
-
-      // ----------------------------------------------
-      // MOVE TO ACTIVE QUEST
-      // ----------------------------------------------
+      console.log("Quest session initialized successfully:", sessionId);
 
       router.push({
         pathname: "/active-quest",
-
         params: {
           sessionId: String(sessionId),
           id: questId,
@@ -217,619 +163,420 @@ export default function QuestDetailsScreen() {
           xp: questXP,
           distance: questDistance,
           icon: questIcon,
+          venueName: venueTitle,
+          address: venueAddress,
+          city: venueCity,
+          difficulty: questDifficulty,
         },
       });
     } catch (error) {
-      console.error(
-        "Start quest error:",
-        error
-      );
-
-      let message =
-        "Unable to start quest. Please try again.";
-
-      if (error instanceof Error) {
-        message = error.message;
-      }
-
-      Alert.alert(
-        "Unable to Start Quest",
-        message
-      );
+      console.error("Start quest error:", error);
+      const message =
+        error instanceof Error ? error.message : "Unable to start quest. Please try again.";
+      Alert.alert("Unable to Start Quest", message);
     } finally {
       setStarting(false);
     }
   };
 
-  // ======================================================
-  // UI
-  // ======================================================
-
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={
-          styles.contentContainer
-        }
+        contentContainerStyle={styles.contentContainer}
       >
-        {/* HEADER */}
-
-        <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.backButton}
-            activeOpacity={0.8}
+        {/* ===================================================
+            A. TOP NAVIGATION BAR
+        =================================================== */}
+        <View style={styles.topNav}>
+          <DineQuestButton
+            label="‹ BACK"
+            variant="ghost"
+            size="sm"
             onPress={() => router.back()}
-          >
-            <Text style={styles.backArrow}>
-              ←
-            </Text>
-          </TouchableOpacity>
-
-          <Text style={styles.headerTitle}>
-            QUEST DETAILS
-          </Text>
-
-          <View style={styles.headerSpacer} />
+            style={styles.backBtn}
+          />
+          <View style={styles.badgeBriefing}>
+            <Ionicons name="shield-outline" size={12} color={Colors.accentPrimary} />
+            <Text style={styles.badgeBriefingText}>MISSION BRIEFING</Text>
+          </View>
         </View>
 
-        {/* HERO */}
-
+        {/* ===================================================
+            B. HERO HEADER CARD
+        =================================================== */}
         <View style={styles.heroCard}>
-          <View style={styles.heroIcon}>
-            <Text style={styles.heroEmoji}>
-              {questIcon}
-            </Text>
+          <View style={styles.heroTopRow}>
+            <View style={styles.iconCircle}>
+              <Text style={styles.heroEmoji}>{questIcon}</Text>
+            </View>
+            <View style={styles.rewardPill}>
+              <Ionicons name="flash" size={14} color={Colors.accentReward} />
+              <Text style={styles.rewardPillText}>+{questXP} XP</Text>
+            </View>
           </View>
 
-          <Text style={styles.category}>
-            {questCategory.toUpperCase()}
-          </Text>
+          <QuestMeta
+            category={questCategory}
+            distance={questDistance}
+            difficulty={questDifficulty}
+            size="md"
+            style={styles.metaRow}
+          />
 
-          <Text style={styles.title}>
-            {questTitle}
-          </Text>
+          <Text style={styles.questTitle}>{questTitle}</Text>
 
-          <Text style={styles.heroSubtitle}>
-            An adventure is waiting for you.
-          </Text>
-        </View>
-
-        {/* QUICK INFO */}
-
-        <View style={styles.infoRow}>
-          <View style={styles.infoCard}>
-            <Text style={styles.infoIcon}>
-              ⚡
-            </Text>
-
-            <Text style={styles.infoValue}>
-              +{questXP}
-            </Text>
-
-            <Text style={styles.infoLabel}>
-              XP REWARD
-            </Text>
-          </View>
-
-          <View style={styles.infoCard}>
-            <Text style={styles.infoIcon}>
-              📍
-            </Text>
-
-            <Text style={styles.infoValue}>
-              {questDistance}
-            </Text>
-
-            <Text style={styles.infoLabel}>
-              DISTANCE
-            </Text>
-          </View>
-
-          <View style={styles.infoCard}>
-            <Text style={styles.infoIcon}>
-              🎯
-            </Text>
-
-            <Text style={styles.infoValue}>
-              1
-            </Text>
-
-            <Text style={styles.infoLabel}>
-              CHALLENGE
+          <View style={styles.venueLocationRow}>
+            <Ionicons name="location-sharp" size={14} color={Colors.accentPrimary} />
+            <Text style={styles.venueText} numberOfLines={1}>
+              {venueTitle} • {venueCity}
             </Text>
           </View>
         </View>
 
-        {/* ABOUT */}
+        {/* ===================================================
+            C. MISSION TELEMETRY GRID
+        =================================================== */}
+        <DineQuestCard variant="default" padding="lg" style={styles.telemetryCard}>
+          <View style={styles.telemetryRow}>
+            <View style={styles.telemetryItem}>
+              <Text style={styles.telemetryValue}>+{questXP}</Text>
+              <Text style={styles.telemetryLabel}>EXP REWARD</Text>
+            </View>
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.sectionLabel}>
-            ABOUT THIS QUEST
-          </Text>
+            <View style={styles.telemetryDivider} />
 
-          <Text style={styles.description}>
-            {getDescription()}
-          </Text>
+            <View style={styles.telemetryItem}>
+              <Text style={styles.telemetryValue}>{questDistance}</Text>
+              <Text style={styles.telemetryLabel}>DISTANCE</Text>
+            </View>
+
+            <View style={styles.telemetryDivider} />
+
+            <View style={styles.telemetryItem}>
+              <Text style={styles.telemetryValue}>{questDifficulty.toUpperCase()}</Text>
+              <Text style={styles.telemetryLabel}>DIFFICULTY</Text>
+            </View>
+          </View>
+        </DineQuestCard>
+
+        {/* ===================================================
+            D. MISSION OBJECTIVE ("WHAT YOU'LL DO")
+        =================================================== */}
+        <View style={styles.sectionBlock}>
+          <SectionHeader
+            title="Mission Objective"
+            subtitle="Target operational briefing"
+          />
+
+          <DineQuestCard variant="default" padding="lg">
+            <Text style={styles.objectiveBody}>{getObjectiveDescription()}</Text>
+
+            <View style={styles.venueIntelRow}>
+              <View style={styles.venuePinBox}>
+                <Ionicons name="navigate-circle" size={20} color={Colors.accentPrimary} />
+              </View>
+              <View style={styles.venueIntelDetails}>
+                <Text style={styles.venueIntelName}>{venueTitle}</Text>
+                <Text style={styles.venueIntelAddress}>{venueAddress}</Text>
+              </View>
+            </View>
+          </DineQuestCard>
         </View>
 
-        {/* CHALLENGE */}
+        {/* ===================================================
+            E. OPERATIONAL PROTOCOL (STEP CHECKLIST)
+        =================================================== */}
+        <View style={styles.sectionBlock}>
+          <SectionHeader
+            title="Operational Protocol"
+            subtitle="Execution steps for verification"
+          />
 
-        <View style={styles.challengeCard}>
-          <View style={styles.challengeHeader}>
-            <View style={styles.challengeIcon}>
-              <Text style={styles.challengeEmoji}>
-                🎯
-              </Text>
+          <DineQuestCard variant="default" padding="lg">
+            <View style={styles.protocolStep}>
+              <View style={styles.stepNumBadge}>
+                <Text style={styles.stepNumText}>01</Text>
+              </View>
+              <View style={styles.stepInfo}>
+                <Text style={styles.stepHeading}>Navigate to Target Coordinates</Text>
+                <Text style={styles.stepSub}>
+                  Follow sector route directions to {venueTitle}.
+                </Text>
+              </View>
             </View>
 
-            <View style={styles.challengeHeaderText}>
-              <Text style={styles.challengeLabel}>
-                YOUR CHALLENGE
-              </Text>
+            <View style={styles.protocolDivider} />
 
-              <Text style={styles.challengeTitle}>
-                Complete the adventure
-              </Text>
-            </View>
-          </View>
-
-          <Text style={styles.challengeText}>
-            {getChallenge()}
-          </Text>
-
-          <View style={styles.instructionRow}>
-            <View style={styles.instructionNumber}>
-              <Text
-                style={
-                  styles.instructionNumberText
-                }
-              >
-                1
-              </Text>
+            <View style={styles.protocolStep}>
+              <View style={styles.stepNumBadge}>
+                <Text style={styles.stepNumText}>02</Text>
+              </View>
+              <View style={styles.stepInfo}>
+                <Text style={styles.stepHeading}>Engage Featured Experience</Text>
+                <Text style={styles.stepSub}>
+                  Order featured item or complete designated activity at location.
+                </Text>
+              </View>
             </View>
 
-            <Text style={styles.instructionText}>
-              Travel to the quest location.
-            </Text>
-          </View>
+            <View style={styles.protocolDivider} />
 
-          <View style={styles.instructionRow}>
-            <View style={styles.instructionNumber}>
-              <Text
-                style={
-                  styles.instructionNumberText
-                }
-              >
-                2
-              </Text>
+            <View style={styles.protocolStep}>
+              <View style={styles.stepNumBadge}>
+                <Text style={styles.stepNumText}>03</Text>
+              </View>
+              <View style={styles.stepInfo}>
+                <Text style={styles.stepHeading}>Scan Checkpoint QR Code</Text>
+                <Text style={styles.stepSub}>
+                  Scan the official DineQuest partner QR code at venue counter to harvest XP.
+                </Text>
+              </View>
             </View>
-
-            <Text style={styles.instructionText}>
-              Complete the required activity.
-            </Text>
-          </View>
-
-          <View style={styles.instructionRow}>
-            <View style={styles.instructionNumber}>
-              <Text
-                style={
-                  styles.instructionNumberText
-                }
-              >
-                3
-              </Text>
-            </View>
-
-            <Text style={styles.instructionText}>
-              Verify your quest and claim your XP.
-            </Text>
-          </View>
+          </DineQuestCard>
         </View>
 
-        {/* REWARD */}
+        {/* ===================================================
+            F. ACTION TRIGGER BUTTONS
+        =================================================== */}
+        <View style={styles.actionBlock}>
+          <DineQuestButton
+            label="START QUEST"
+            variant="primary"
+            size="lg"
+            icon="arrow-forward"
+            iconPosition="right"
+            loading={starting}
+            onPress={startQuest}
+            style={styles.startBtn}
+          />
 
-        <View style={styles.rewardCard}>
-          <Text style={styles.rewardSmall}>
-            QUEST REWARD
-          </Text>
-
-          <View style={styles.rewardRow}>
-            <Text style={styles.rewardXP}>
-              +{questXP} XP
-            </Text>
-
-            <View style={styles.rewardBadge}>
-              <Text
-                style={styles.rewardBadgeText}
-              >
-                🔥 EXPLORE
-              </Text>
-            </View>
-          </View>
-
-          <Text style={styles.rewardText}>
-            Complete this quest to increase your
-            XP and exploration progress.
-          </Text>
+          <DineQuestButton
+            label="MAYBE LATER"
+            variant="ghost"
+            size="md"
+            disabled={starting}
+            onPress={() => router.back()}
+            style={styles.cancelBtn}
+          />
         </View>
-
-        {/* START BUTTON */}
-
-        <TouchableOpacity
-          style={[
-            styles.startButton,
-            starting &&
-              styles.startButtonDisabled,
-          ]}
-          activeOpacity={0.85}
-          disabled={starting}
-          onPress={startQuest}
-        >
-          {starting ? (
-            <ActivityIndicator
-              size="small"
-              color="#FFFFFF"
-            />
-          ) : (
-            <>
-              <Text style={styles.startButtonText}>
-                START QUEST
-              </Text>
-
-              <Text style={styles.startArrow}>
-                →
-              </Text>
-            </>
-          )}
-        </TouchableOpacity>
-
-        {/* CANCEL */}
-
-        <TouchableOpacity
-          style={styles.cancelButton}
-          activeOpacity={0.7}
-          disabled={starting}
-          onPress={() => router.back()}
-        >
-          <Text style={styles.cancelText}>
-            MAYBE LATER
-          </Text>
-        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-// ======================================================
-// STYLES
-// ======================================================
-
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
-    backgroundColor: "#08020F",
+    backgroundColor: Colors.canvas,
   },
-
   contentContainer: {
-    paddingHorizontal: 18,
-    paddingBottom: 50,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.xs,
+    paddingBottom: Spacing.huge,
   },
-
-  header: {
-    height: 64,
+  topNav: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.md,
+  },
+  backBtn: {
+    paddingHorizontal: 0,
+  },
+  badgeBriefing: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    backgroundColor: Colors.surfaceInteractive,
+    borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderStrong,
+  },
+  badgeBriefingText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  heroCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.xl,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.xl,
+    marginBottom: Spacing.lg,
+    ...Elevation.card,
+  },
+  heroTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Spacing.md,
+  },
+  iconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderStrong,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroEmoji: {
+    fontSize: 30,
+  },
+  rewardPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xxs,
+    backgroundColor: "rgba(255, 184, 0, 0.15)",
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(255, 184, 0, 0.4)",
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radii.sm,
+  },
+  rewardPillText: {
+    color: Colors.accentReward,
+    fontSize: Typography.sizes.body,
+    fontWeight: Typography.weights.black,
+  },
+  metaRow: {
+    marginBottom: Spacing.sm,
+  },
+  questTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h1,
+    lineHeight: Typography.lineHeights.h1,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginBottom: Spacing.sm,
+  },
+  venueLocationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  venueText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.medium,
+  },
+  telemetryCard: {
+    marginBottom: Spacing.xl,
+  },
+  telemetryRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: "#160923",
-    borderWidth: 1,
-    borderColor: "#4A2565",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  backArrow: {
-    color: "#FFFFFF",
-    fontSize: 24,
-    fontWeight: "800",
-  },
-
-  headerTitle: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
-    letterSpacing: 1,
-  },
-
-  headerSpacer: {
-    width: 44,
-  },
-
-  heroCard: {
-    marginTop: 8,
-    paddingVertical: 30,
-    paddingHorizontal: 20,
-    borderRadius: 24,
-    backgroundColor: "#160923",
-    borderWidth: 1.5,
-    borderColor: "#7B32B0",
-    alignItems: "center",
-  },
-
-  heroIcon: {
-    width: 90,
-    height: 90,
-    borderRadius: 28,
-    backgroundColor: "#29103D",
-    borderWidth: 1,
-    borderColor: "#7B32B0",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  heroEmoji: {
-    fontSize: 48,
-  },
-
-  category: {
-    color: "#C179FF",
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1.2,
-    marginTop: 18,
-  },
-
-  title: {
-    color: "#FFFFFF",
-    fontSize: 27,
-    fontWeight: "900",
-    textAlign: "center",
-    marginTop: 5,
-  },
-
-  heroSubtitle: {
-    color: "#9787A5",
-    fontSize: 12,
-    textAlign: "center",
-    marginTop: 7,
-  },
-
-  infoRow: {
-    flexDirection: "row",
-    gap: 9,
-    marginTop: 14,
-  },
-
-  infoCard: {
+  telemetryItem: {
     flex: 1,
-    minHeight: 92,
-    borderRadius: 17,
-    backgroundColor: "#12071E",
-    borderWidth: 1,
-    borderColor: "#3D2453",
     alignItems: "center",
-    justifyContent: "center",
   },
-
-  infoIcon: {
-    fontSize: 18,
-    marginBottom: 4,
+  telemetryValue: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.black,
   },
-
-  infoValue: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "900",
+  telemetryLabel: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+    marginTop: Spacing.xxs,
   },
-
-  infoLabel: {
-    color: "#82718F",
-    fontSize: 8,
-    fontWeight: "900",
-    letterSpacing: 0.6,
-    marginTop: 3,
+  telemetryDivider: {
+    width: 1,
+    height: 32,
+    backgroundColor: Colors.borderSubtle,
   },
-
-  sectionCard: {
-    marginTop: 14,
-    padding: 19,
-    borderRadius: 20,
-    backgroundColor: "#12071E",
-    borderWidth: 1,
-    borderColor: "#3D2453",
+  sectionBlock: {
+    marginBottom: Spacing.xl,
   },
-
-  sectionLabel: {
-    color: "#C179FF",
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1,
+  objectiveBody: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.body,
+    lineHeight: Typography.lineHeights.body,
+    marginBottom: Spacing.md,
   },
-
-  description: {
-    color: "#B8A8C6",
-    fontSize: 13,
-    lineHeight: 20,
-    marginTop: 9,
-  },
-
-  challengeCard: {
-    marginTop: 14,
-    padding: 19,
-    borderRadius: 20,
-    backgroundColor: "#160923",
-    borderWidth: 1,
-    borderColor: "#63328A",
-  },
-
-  challengeHeader: {
+  venueIntelRow: {
     flexDirection: "row",
     alignItems: "center",
+    backgroundColor: Colors.surfaceElevated,
+    padding: Spacing.md,
+    borderRadius: Radii.md,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
   },
-
-  challengeIcon: {
-    width: 45,
-    height: 45,
-    borderRadius: 14,
-    backgroundColor: "#29103D",
-    alignItems: "center",
-    justifyContent: "center",
+  venuePinBox: {
+    marginRight: Spacing.md,
   },
-
-  challengeEmoji: {
-    fontSize: 22,
-  },
-
-  challengeHeaderText: {
+  venueIntelDetails: {
     flex: 1,
-    marginLeft: 11,
   },
-
-  challengeLabel: {
-    color: "#C179FF",
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.8,
+  venueIntelName: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
   },
-
-  challengeTitle: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "900",
-    marginTop: 3,
+  venueIntelAddress: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    marginTop: 2,
   },
-
-  challengeText: {
-    color: "#B8A8C6",
-    fontSize: 12,
-    lineHeight: 19,
-    marginTop: 14,
-    marginBottom: 15,
-  },
-
-  instructionRow: {
+  protocolStep: {
     flexDirection: "row",
-    alignItems: "center",
-    marginTop: 9,
+    alignItems: "flex-start",
   },
-
-  instructionNumber: {
+  stepNumBadge: {
     width: 28,
     height: 28,
-    borderRadius: 14,
-    backgroundColor: "#8B2CFF",
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.surfaceInteractive,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderStrong,
     alignItems: "center",
     justifyContent: "center",
+    marginRight: Spacing.md,
+    marginTop: 2,
   },
-
-  instructionNumberText: {
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "900",
+  stepNumText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
   },
-
-  instructionText: {
+  stepInfo: {
     flex: 1,
-    color: "#D0C5D8",
-    fontSize: 11,
-    marginLeft: 10,
   },
-
-  rewardCard: {
-    marginTop: 14,
-    padding: 19,
-    borderRadius: 20,
-    backgroundColor: "#12071E",
-    borderWidth: 1,
-    borderColor: "#3D2453",
+  stepHeading: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.body,
+    fontWeight: Typography.weights.bold,
   },
-
-  rewardSmall: {
-    color: "#9787A5",
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 1,
+  stepSub: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    lineHeight: Typography.lineHeights.bodySm,
+    marginTop: 2,
   },
-
-  rewardRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: 5,
+  protocolDivider: {
+    height: 1,
+    backgroundColor: Colors.borderSubtle,
+    marginVertical: Spacing.md,
   },
-
-  rewardXP: {
-    color: "#FFB52B",
-    fontSize: 27,
-    fontWeight: "900",
+  actionBlock: {
+    marginTop: Spacing.sm,
+    gap: Spacing.xs,
   },
-
-  rewardBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: "#29103D",
-    borderWidth: 1,
-    borderColor: "#63328A",
+  startBtn: {
+    marginBottom: Spacing.xs,
   },
-
-  rewardBadgeText: {
-    color: "#C179FF",
-    fontSize: 8,
-    fontWeight: "900",
-  },
-
-  rewardText: {
-    color: "#82718F",
-    fontSize: 10,
-    lineHeight: 16,
-    marginTop: 5,
-  },
-
-  startButton: {
-    height: 58,
-    borderRadius: 18,
-    backgroundColor: "#8B2CFF",
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 18,
-  },
-
-  startButtonDisabled: {
-    opacity: 0.6,
-  },
-
-  startButtonText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
-    letterSpacing: 1,
-  },
-
-  startArrow: {
-    color: "#FFFFFF",
-    fontSize: 23,
-    fontWeight: "900",
-    marginLeft: 12,
-  },
-
-  cancelButton: {
-    height: 45,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  cancelText: {
-    color: "#82718F",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.8,
+  cancelBtn: {
+    alignSelf: "center",
   },
 });

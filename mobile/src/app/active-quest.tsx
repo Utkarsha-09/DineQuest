@@ -4,13 +4,26 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import {
-  useLocalSearchParams,
-  useRouter,
-} from "expo-router";
+  Borders,
+  Colors,
+  Elevation,
+  Radii,
+  Spacing,
+  Typography,
+} from "../constants/tokens";
+import {
+  DineQuestButton,
+  DineQuestCard,
+  MissionProgress,
+  MissionStep,
+  QuestMeta,
+  SectionHeader,
+} from "../components/dinequest";
 
 export default function ActiveQuest() {
   const router = useRouter();
@@ -23,6 +36,8 @@ export default function ActiveQuest() {
     xp = "100",
     distance = "0 km",
     icon = "⭐",
+    venueName,
+    address,
   } = useLocalSearchParams<{
     id?: string;
     sessionId?: string;
@@ -31,444 +46,399 @@ export default function ActiveQuest() {
     xp?: string;
     distance?: string;
     icon?: string;
+    venueName?: string;
+    address?: string;
   }>();
 
+  const questTitle = String(title);
+  const questCategory = String(category);
+  const questXP = Number(xp) || 100;
+  const questDistance = String(distance);
+  const venueTitle = String(venueName || questTitle);
+  const venueAddress = String(address || "Venue coordinates active");
+
+  const missionSteps: MissionStep[] = [
+    {
+      id: "step-1",
+      label: `Navigate to ${venueTitle}`,
+      isCompleted: true,
+    },
+    {
+      id: "step-2",
+      label: "Engage in the featured activity or order",
+      isCompleted: true,
+    },
+    {
+      id: "step-3",
+      label: "Scan official partner QR code to verify",
+      isCompleted: false,
+      isActive: true,
+    },
+  ];
+
+  const handleOpenScanner = () => {
+    router.push({
+      pathname: "/scan",
+      params: {
+        id: String(id),
+        sessionId: String(sessionId),
+        title: questTitle,
+        category: questCategory,
+        xp: String(questXP),
+        distance: questDistance,
+        icon: String(icon),
+      },
+    });
+  };
+
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={styles.contentContainer}
       >
-        {/* HEADER */}
+        {/* ===================================================
+            A. TOP STATUS & NAVIGATION BAR
+        =================================================== */}
+        <View style={styles.topNav}>
+          <DineQuestButton
+            label="‹ RETURN"
+            variant="ghost"
+            size="sm"
+            onPress={() => router.back()}
+            style={styles.backBtn}
+          />
+          <View style={styles.activePill}>
+            <View style={styles.pulseDot} />
+            <Text style={styles.activePillText}>TACTICAL MISSION ACTIVE</Text>
+          </View>
+        </View>
 
-        <TouchableOpacity
-          style={styles.backButton}
-          activeOpacity={0.8}
+        {/* ===================================================
+            B. MISSION HUD HEADER CARD
+        =================================================== */}
+        <View style={styles.missionHeaderCard}>
+          <View style={styles.headerTopRow}>
+            <View style={styles.iconCircle}>
+              <Text style={styles.iconEmoji}>{icon}</Text>
+            </View>
+            <View style={styles.xpBadge}>
+              <Ionicons name="flash" size={14} color={Colors.accentReward} />
+              <Text style={styles.xpBadgeText}>+{questXP} XP ON COMPLETION</Text>
+            </View>
+          </View>
+
+          <QuestMeta
+            category={questCategory}
+            distance={questDistance}
+            size="md"
+            style={styles.metaRow}
+          />
+
+          <Text style={styles.missionTitle}>{questTitle}</Text>
+
+          <View style={styles.venueRow}>
+            <Ionicons name="location-sharp" size={14} color={Colors.accentPrimary} />
+            <Text style={styles.venueText} numberOfLines={1}>
+              {venueTitle}
+            </Text>
+          </View>
+        </View>
+
+        {/* ===================================================
+            C. CURRENT OPERATIONAL OBJECTIVE
+        =================================================== */}
+        <DineQuestCard variant="accent" padding="lg" style={styles.objectiveCard}>
+          <View style={styles.objectiveHeaderRow}>
+            <View style={styles.radarIconBox}>
+              <Ionicons name="scan-circle" size={24} color={Colors.accentPrimary} />
+            </View>
+            <View style={styles.objectiveHeaderDetails}>
+              <Text style={styles.objectivePretitle}>CURRENT DIRECTIVE</Text>
+              <Text style={styles.objectiveTitle}>SCAN PARTNER QR CHECKPOINT</Text>
+            </View>
+          </View>
+
+          <Text style={styles.objectiveInstruction}>
+            You have arrived at the mission zone. Locate the official DineQuest QR code
+            displayed at the venue counter or service desk to transmit verification.
+          </Text>
+
+          <DineQuestButton
+            label="LAUNCH QR SCANNER →"
+            variant="primary"
+            size="lg"
+            icon="qr-code"
+            onPress={handleOpenScanner}
+            style={styles.scannerCTA}
+          />
+        </DineQuestCard>
+
+        {/* ===================================================
+            D. MISSION STEP PROGRESSION
+        =================================================== */}
+        <View style={styles.sectionBlock}>
+          <SectionHeader
+            title="Mission Execution Telemetry"
+            subtitle="Real-time objective tracking"
+          />
+
+          <MissionProgress
+            status="active"
+            venueName={venueTitle}
+            distance={questDistance}
+            targetXP={questXP}
+            steps={missionSteps}
+          />
+        </View>
+
+        {/* ===================================================
+            E. SESSION TELEMETRY DOSSIER
+        =================================================== */}
+        <DineQuestCard variant="default" padding="lg" style={styles.telemetryDossier}>
+          <View style={styles.telemetryRow}>
+            <Text style={styles.telemetryKey}>SESSION STATUS</Text>
+            <View style={styles.statusOnlineTag}>
+              <View style={styles.miniGreenDot} />
+              <Text style={styles.statusOnlineText}>ACTIVE / EN ROUTE</Text>
+            </View>
+          </View>
+
+          <View style={styles.dossierDivider} />
+
+          <View style={styles.telemetryRow}>
+            <Text style={styles.telemetryKey}>VENUE ADDRESS</Text>
+            <Text style={styles.telemetryVal}>{venueAddress}</Text>
+          </View>
+
+          {sessionId ? (
+            <>
+              <View style={styles.dossierDivider} />
+              <View style={styles.telemetryRow}>
+                <Text style={styles.telemetryKey}>SESSION IDENTIFIER</Text>
+                <Text style={styles.telemetryCode}>#{String(sessionId).slice(-8).toUpperCase()}</Text>
+              </View>
+            </>
+          ) : null}
+        </DineQuestCard>
+
+        {/* Secondary Back Link */}
+        <DineQuestButton
+          label="KEEP MISSION ACTIVE & RETURN"
+          variant="ghost"
+          size="sm"
           onPress={() => router.back()}
-        >
-          <Text style={styles.backArrow}>‹</Text>
-          <Text style={styles.backText}>BACK</Text>
-        </TouchableOpacity>
-
-        <Text style={styles.status}>
-          QUEST ACTIVE
-        </Text>
-
-        <Text style={styles.heading}>
-          Your adventure has started.
-        </Text>
-
-        {/* QUEST CARD */}
-
-        <View style={styles.questCard}>
-          <View style={styles.iconBox}>
-            <Text
-              style={styles.icon}
-              allowFontScaling={false}
-            >
-              {icon}
-            </Text>
-          </View>
-
-          <Text style={styles.category}>
-            {String(category).toUpperCase()}
-          </Text>
-
-          <Text style={styles.title}>
-            {title}
-          </Text>
-
-          <View style={styles.stats}>
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>
-                +{xp}
-              </Text>
-
-              <Text style={styles.statLabel}>
-                XP
-              </Text>
-            </View>
-
-            <View style={styles.statDivider} />
-
-            <View style={styles.stat}>
-              <Text style={styles.statValue}>
-                {distance}
-              </Text>
-
-              <Text style={styles.statLabel}>
-                AWAY
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* PROGRESS */}
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            QUEST PROGRESS
-          </Text>
-
-          <View style={styles.progressHeader}>
-            <Text style={styles.progressText}>
-              0 / 3 STEPS
-            </Text>
-
-            <Text style={styles.progressPercent}>
-              0%
-            </Text>
-          </View>
-
-          <View style={styles.progressBackground}>
-            <View style={styles.progressFill} />
-          </View>
-        </View>
-
-        {/* STEPS */}
-
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>
-            YOUR MISSION
-          </Text>
-
-          <View style={styles.step}>
-            <View style={styles.stepNumber}>
-              <Text style={styles.stepNumberText}>
-                1
-              </Text>
-            </View>
-
-            <View style={styles.stepInfo}>
-              <Text style={styles.stepTitle}>
-                Reach the location
-              </Text>
-
-              <Text style={styles.stepDescription}>
-                Travel to the quest location shown
-                on the map.
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.step}>
-            <View style={styles.stepNumber}>
-              <Text style={styles.stepNumberText}>
-                2
-              </Text>
-            </View>
-
-            <View style={styles.stepInfo}>
-              <Text style={styles.stepTitle}>
-                Complete the challenge
-              </Text>
-
-              <Text style={styles.stepDescription}>
-                Follow the instructions and
-                complete the activity.
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.step}>
-            <View style={styles.stepNumber}>
-              <Text style={styles.stepNumberText}>
-                3
-              </Text>
-            </View>
-
-            <View style={styles.stepInfo}>
-              <Text style={styles.stepTitle}>
-                Verify your quest
-              </Text>
-
-              <Text style={styles.stepDescription}>
-                Scan the location QR code to
-                complete the quest.
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* SCAN BUTTON */}
-
-        <TouchableOpacity
-          style={styles.scanButton}
-          activeOpacity={0.85}
-          onPress={() => {
-            router.push({
-              pathname: "/scan",
-              params: {
-                id: String(id),
-                sessionId: String(sessionId),
-                title: String(title),
-                category: String(category),
-                xp: String(xp),
-                distance: String(distance),
-                icon: String(icon),
-              },
-            });
-          }}
-        >
-          <Text style={styles.scanIcon}>
-            ◉
-          </Text>
-
-          <Text style={styles.scanButtonText}>
-            SCAN TO COMPLETE
-          </Text>
-
-          <Text style={styles.scanArrow}>
-            →
-          </Text>
-        </TouchableOpacity>
-
-        <Text style={styles.bottomText}>
-          Complete the quest to claim your XP reward.
-        </Text>
+          style={styles.suspendBtn}
+        />
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
-    backgroundColor: "#08020F",
+    backgroundColor: Colors.canvas,
   },
-
-  content: {
-    paddingHorizontal: 18,
-    paddingTop: 15,
-    paddingBottom: 50,
+  contentContainer: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.xs,
+    paddingBottom: Spacing.huge,
   },
-
-  backButton: {
+  topNav: {
     flexDirection: "row",
     alignItems: "center",
-    alignSelf: "flex-start",
-    marginBottom: 20,
+    justifyContent: "space-between",
+    marginBottom: Spacing.md,
   },
-
-  backArrow: {
-    color: "#C179FF",
-    fontSize: 34,
-    lineHeight: 30,
+  backBtn: {
+    paddingHorizontal: 0,
   },
-
-  backText: {
-    color: "#C179FF",
-    fontSize: 11,
-    fontWeight: "900",
-    letterSpacing: 1,
-    marginLeft: 5,
-  },
-
-  status: {
-    color: "#C179FF",
-    fontSize: 11,
-    fontWeight: "900",
-    letterSpacing: 1.3,
-  },
-
-  heading: {
-    color: "#FFFFFF",
-    fontSize: 26,
-    fontWeight: "900",
-    marginTop: 7,
-    marginBottom: 20,
-  },
-
-  questCard: {
-    alignItems: "center",
-    padding: 24,
-    borderRadius: 24,
-    backgroundColor: "#160923",
-    borderWidth: 1.5,
-    borderColor: "#7B32B0",
-  },
-
-  iconBox: {
-    width: 82,
-    height: 82,
-    borderRadius: 25,
-    backgroundColor: "#29103D",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  icon: {
-    fontSize: 42,
-  },
-
-  category: {
-    color: "#C179FF",
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1,
-    marginTop: 17,
-  },
-
-  title: {
-    color: "#FFFFFF",
-    fontSize: 22,
-    fontWeight: "900",
-    textAlign: "center",
-    marginTop: 6,
-  },
-
-  stats: {
+  activePill: {
     flexDirection: "row",
     alignItems: "center",
-    marginTop: 22,
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    backgroundColor: Colors.surfaceInteractive,
+    borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.accentPrimary,
   },
-
-  stat: {
-    width: 100,
-    alignItems: "center",
+  pulseDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.accentPrimary,
   },
-
-  statValue: {
-    color: "#FFB52B",
-    fontSize: 17,
-    fontWeight: "900",
+  activePillText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wider,
   },
-
-  statLabel: {
-    color: "#8F7DA0",
-    fontSize: 9,
-    fontWeight: "900",
-    marginTop: 4,
+  missionHeaderCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.xl,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.xl,
+    marginBottom: Spacing.lg,
+    ...Elevation.card,
   },
-
-  statDivider: {
-    width: 1,
-    height: 35,
-    backgroundColor: "#4A2A60",
-  },
-
-  section: {
-    marginTop: 18,
-    padding: 18,
-    borderRadius: 20,
-    backgroundColor: "#12071E",
-    borderWidth: 1,
-    borderColor: "#3D2453",
-  },
-
-  sectionTitle: {
-    color: "#C179FF",
-    fontSize: 11,
-    fontWeight: "900",
-    letterSpacing: 1,
-    marginBottom: 14,
-  },
-
-  progressHeader: {
+  headerTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Spacing.md,
   },
-
-  progressText: {
-    color: "#A899B4",
-    fontSize: 11,
-    fontWeight: "800",
-  },
-
-  progressPercent: {
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "900",
-  },
-
-  progressBackground: {
-    height: 9,
-    marginTop: 10,
-    borderRadius: 10,
-    backgroundColor: "#2A1738",
-    overflow: "hidden",
-  },
-
-  progressFill: {
-    width: "0%",
-    height: "100%",
-    backgroundColor: "#8B2CFF",
-  },
-
-  step: {
-    flexDirection: "row",
-    marginTop: 14,
-  },
-
-  stepNumber: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: "#8B2CFF",
+  iconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderStrong,
     alignItems: "center",
     justifyContent: "center",
   },
-
-  stepNumberText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
+  iconEmoji: {
+    fontSize: 28,
   },
-
-  stepInfo: {
+  xpBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xxs,
+    backgroundColor: "rgba(255, 184, 0, 0.15)",
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(255, 184, 0, 0.4)",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radii.sm,
+  },
+  xpBadgeText: {
+    color: Colors.accentReward,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  metaRow: {
+    marginBottom: Spacing.sm,
+  },
+  missionTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h2,
+    lineHeight: Typography.lineHeights.h2,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginBottom: Spacing.xs,
+  },
+  venueRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  venueText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.medium,
+  },
+  objectiveCard: {
+    marginBottom: Spacing.xl,
+  },
+  objectiveHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: Spacing.md,
+  },
+  radarIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: Radii.md,
+    backgroundColor: "rgba(212, 255, 0, 0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: Spacing.md,
+  },
+  objectiveHeaderDetails: {
     flex: 1,
-    marginLeft: 12,
   },
-
-  stepTitle: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
+  objectivePretitle: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.widest,
   },
-
-  stepDescription: {
-    color: "#9787A5",
-    fontSize: 11,
-    lineHeight: 17,
-    marginTop: 3,
+  objectiveTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h4,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wide,
+    marginTop: 2,
   },
-
-  scanButton: {
-    height: 58,
-    marginTop: 22,
-    borderRadius: 17,
-    backgroundColor: "#8B2CFF",
+  objectiveInstruction: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.body,
+    lineHeight: Typography.lineHeights.body,
+    marginBottom: Spacing.lg,
+  },
+  scannerCTA: {
+    width: "100%",
+  },
+  sectionBlock: {
+    marginBottom: Spacing.xl,
+  },
+  telemetryDossier: {
+    marginBottom: Spacing.lg,
+  },
+  telemetryRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  telemetryKey: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  telemetryVal: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
+    maxWidth: 180,
+    textAlign: "right",
+  },
+  telemetryCode: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.black,
+    fontFamily: "monospace",
+  },
+  statusOnlineTag: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "#B96AFF",
+    gap: Spacing.xs,
   },
-
-  scanIcon: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    marginRight: 10,
+  miniGreenDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.accentSuccess,
   },
-
-  scanButtonText: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
-    letterSpacing: 0.8,
+  statusOnlineText: {
+    color: Colors.accentSuccess,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wide,
   },
-
-  scanArrow: {
-    color: "#FFFFFF",
-    fontSize: 22,
-    fontWeight: "900",
-    marginLeft: 10,
+  dossierDivider: {
+    height: 1,
+    backgroundColor: Colors.borderSubtle,
+    marginVertical: Spacing.md,
   },
-
-  bottomText: {
-    color: "#665570",
-    textAlign: "center",
-    fontSize: 11,
-    marginTop: 14,
+  suspendBtn: {
+    alignSelf: "center",
+    marginTop: Spacing.xs,
   },
 });

@@ -1,998 +1,639 @@
 import React, { useCallback, useState } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useFocusEffect, useRouter } from "expo-router";
 import {
+  ActivityIndicator,
+  Pressable,
+  RefreshControl,
+  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Ionicons } from "@expo/vector-icons";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useUser } from "../../context/UserContext";
+import { apiRequest } from "../../services/api";
+import {
+  Borders,
+  Colors,
+  Radii,
+  Spacing,
+  Typography,
+} from "../../constants/tokens";
+import {
+  FeaturedQuestCard,
+  FeaturedQuestData,
+  FilterChip,
+  LevelBadge,
+  QuestCard,
+  QuestCardData,
+  SectionHeader,
+  XPProgress,
+} from "../../components/dinequest";
+
+const CATEGORIES = ["All", "Cafe", "Food", "Outdoor", "Sports", "Events"];
+
+interface RawQuest {
+  _id: string;
+  title: string;
+  description: string;
+  category?: string;
+  xpReward?: number;
+  difficulty?: string;
+  experience?: {
+    _id?: string;
+    name?: string;
+    category?: string;
+    address?: string;
+    city?: string;
+  };
+}
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { user, refreshUser } = useUser();
 
-  const [totalXP, setTotalXP] = useState(0);
-  const [completedQuests, setCompletedQuests] = useState(0);
   const [currentStreak, setCurrentStreak] = useState(0);
+  const [legacyXP, setLegacyXP] = useState(0);
+  const [legacyQuests, setLegacyQuests] = useState(0);
+  const [quests, setQuests] = useState<QuestCardData[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Time-based greeting
+  const getGreeting = () => {
+    const hour = new Date().getHours();
+    if (hour < 12) return "GOOD MORNING";
+    if (hour < 17) return "GOOD AFTERNOON";
+    return "GOOD EVENING";
+  };
+
+  // Load real quests from backend
+  const loadHomeData = useCallback(async (isPullToRefresh = false) => {
+    try {
+      if (isPullToRefresh) {
+        setRefreshing(true);
+      }
+
+      await refreshUser();
+
+      const [xpVal, questVal, streakVal, questRes] = await Promise.all([
+        AsyncStorage.getItem("@dinequest_total_xp"),
+        AsyncStorage.getItem("@dinequest_completed_quests"),
+        AsyncStorage.getItem("@dinequest_current_streak"),
+        apiRequest("/api/quests").catch(() => null),
+      ]);
+
+      setLegacyXP(xpVal ? Number(xpVal) || 0 : 0);
+      setLegacyQuests(questVal ? Number(questVal) || 0 : 0);
+      setCurrentStreak(streakVal ? Number(streakVal) || 0 : 0);
+
+      if (questRes && Array.isArray(questRes.quests)) {
+        const mapped: QuestCardData[] = questRes.quests.map((q: RawQuest) => {
+          const cat = q.experience?.category || q.category || "Adventure";
+          return {
+            id: String(q._id),
+            title: q.title || "Urban Adventure",
+            category: cat,
+            xp: typeof q.xpReward === "number" ? q.xpReward : 100,
+            distance: "Nearby",
+            difficulty: q.difficulty || "Easy",
+            isCompleted: false,
+          };
+        });
+        setQuests(mapped);
+      }
+    } catch (error) {
+      console.error("Home data loading error:", error);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [refreshUser]);
 
   useFocusEffect(
     useCallback(() => {
-      const loadHomeData = async () => {
-        try {
-          const [xpValue, questValue, streakValue] =
-            await Promise.all([
-              AsyncStorage.getItem("@dinequest_total_xp"),
-              AsyncStorage.getItem("@dinequest_completed_quests"),
-              AsyncStorage.getItem("@dinequest_current_streak"),
-            ]);
+      loadHomeData(false);
+    }, [loadHomeData])
+  );
 
-          const parsedXP = xpValue ? Number(xpValue) : 0;
-          const parsedQuests = questValue ? Number(questValue) : 0;
-          const parsedStreak = streakValue ? Number(streakValue) : 0;
+  const totalXP = user ? user.xp : legacyXP;
+  const level = user ? user.level : Math.floor(totalXP / 500) + 1;
+  const adventureScore = user ? user.adventureScore : 0;
+  const completedQuests = user ? user.completedQuests : legacyQuests;
+  const explorerName = user?.name || "Explorer";
+  const explorerCity = user?.city || "Your Sector";
 
-          setTotalXP(
-            Number.isFinite(parsedXP) ? parsedXP : 0
-          );
-          setCompletedQuests(
-            Number.isFinite(parsedQuests) ? parsedQuests : 0
-          );
-          setCurrentStreak(
-            Number.isFinite(parsedStreak) ? parsedStreak : 0
-          );
-        } catch (error) {
-          console.error("Failed to load home data:", error);
-        }
+  // Featured quest selection: first high-XP or first available quest
+  const featuredQuestData: FeaturedQuestData = quests.length > 0
+    ? {
+        id: quests[0].id,
+        title: quests[0].title,
+        category: quests[0].category,
+        xp: quests[0].xp,
+        distance: quests[0].distance || "Nearby",
+        difficulty: quests[0].difficulty || "Medium",
+        description: "Explore your sector, complete tactical challenges, and harvest rewards.",
+      }
+    : {
+        id: "featured-fallback",
+        title: "Sector Reconnaissance & Culinary Expedition",
+        category: "Adventure",
+        xp: 250,
+        distance: "Sector Center",
+        difficulty: "Medium",
+        description: "Locate registered partner venues across your city to unlock badges and XP.",
       };
 
-      loadHomeData();
-    }, [])
-  );
+  // Nearby quests filtered by category
+  const filteredNearby = quests.filter((q) => {
+    if (selectedCategory === "All") return true;
+    return q.category.toLowerCase() === selectedCategory.toLowerCase();
+  });
 
-  const experienceProgress = Math.min(
-    completedQuests * 10,
-    100
-  );
-
-  const adventureProgress = Math.min(
-    completedQuests,
-    3
-  );
-
-  const openQuest = (
-    title: string,
-    category: string,
-    xp: string,
-    distance: string,
-    icon: string
-  ) => {
+  const openQuest = (questItem: {
+    id: string;
+    title: string;
+    category: string;
+    xp: number | string;
+    distance?: string;
+  }) => {
     router.push({
       pathname: "/quest-details",
       params: {
-        title,
-        category,
-        xp,
-        distance,
-        icon,
+        id: questItem.id,
+        title: questItem.title,
+        category: questItem.category,
+        xp: String(questItem.xp),
+        distance: questItem.distance || "Nearby",
+        icon: "⭐",
       },
     });
   };
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* HEADER */}
-
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>GOOD MORNING 👋</Text>
-          <Text style={styles.name}>Mudassir</Text>
-        </View>
-
-        <TouchableOpacity
-          style={styles.notification}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.notificationIcon}>🔔</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* LOCATION */}
-
-      <TouchableOpacity
-        style={styles.locationCard}
-        activeOpacity={0.8}
-      >
-        <View style={styles.locationIcon}>
-          <Text>📍</Text>
-        </View>
-
-        <View style={{ flex: 1 }}>
-          <Text style={styles.smallLabel}>YOUR LOCATION</Text>
-          <Text style={styles.locationText}>Aurangabad</Text>
-        </View>
-
-        <Text style={styles.arrow}>›</Text>
-      </TouchableOpacity>
-
-      {/* LIVE STATS */}
-
-      <View style={styles.liveStats}>
-        <View style={styles.liveStat}>
-          <Text style={styles.liveStatIcon}>⚡</Text>
-          <View>
-            <Text style={styles.liveStatValue}>
-              {totalXP} XP
-            </Text>
-            <Text style={styles.liveStatLabel}>
-              TOTAL XP
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.liveDivider} />
-
-        <View style={styles.liveStat}>
-          <Text style={styles.liveStatIcon}>🔥</Text>
-          <View>
-            <Text style={styles.liveStatValue}>
-              {currentStreak}{" "}
-              {currentStreak === 1 ? "DAY" : "DAYS"}
-            </Text>
-            <Text style={styles.liveStatLabel}>
-              CURRENT STREAK
-            </Text>
-          </View>
-        </View>
-      </View>
-
-      {/* TODAY'S ADVENTURE */}
-
-      <View style={styles.sectionHeader}>
-        <View>
-          <Text style={styles.sectionTitle}>
-            TODAY'S ADVENTURE
-          </Text>
-
-          <Text style={styles.sectionSubtitle}>
-            Complete 3 experiences today
-          </Text>
-        </View>
-
-        <Text style={styles.progressText}>
-          {adventureProgress} / 3
-        </Text>
-      </View>
-
-      <View style={styles.adventureCard}>
-        <View style={styles.progressBarBackground}>
-          <View
-            style={[
-              styles.progressBar,
-              {
-                width: `${Math.round(
-                  (adventureProgress / 3) * 100
-                )}%`,
-              },
-            ]}
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadHomeData(true)}
+            tintColor={Colors.accentPrimary}
+            colors={[Colors.accentPrimary]}
           />
-        </View>
-
-        <View style={styles.challengeRow}>
-          <Challenge
-            icon="☕"
-            title="Visit a Café"
-            progress={
-              completedQuests > 0 ? "1 / 1" : "0 / 1"
-            }
-            active={completedQuests === 0}
-            completed={completedQuests > 0}
-          />
-
-          <Challenge
-            icon="⚽"
-            title="Play a Sport"
-            progress={
-              completedQuests > 1 ? "1 / 1" : "0 / 1"
-            }
-            active={completedQuests === 1}
-            completed={completedQuests > 1}
-          />
-
-          <Challenge
-            icon="🍜"
-            title="Try Local Food"
-            progress={
-              completedQuests > 2 ? "1 / 1" : "0 / 1"
-            }
-            completed={completedQuests > 2}
-          />
-        </View>
-
-        <View style={styles.rewardRow}>
-          <View>
-            <Text style={styles.rewardLabel}>
-              TODAY'S REWARD
-            </Text>
-
-            <Text style={styles.rewardValue}>
-              🏆 +200 XP
-            </Text>
-          </View>
-
-          <Text style={styles.badgeText}>
-            ✦ Adventure Badge
-          </Text>
-        </View>
-      </View>
-
-      {/* YOUR PROGRESS */}
-
-      <View style={styles.sectionHeader}>
-        <View>
-          <Text style={styles.sectionTitle}>
-            YOUR PROGRESS
-          </Text>
-
-          <Text style={styles.sectionSubtitle}>
-            Keep exploring your city
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => router.push("/profile")}
-        >
-          <Text style={styles.viewAll}>VIEW ALL</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.progressCard}>
-        <View style={styles.circle}>
-          <Text style={styles.circleText}>
-            {experienceProgress}%
-          </Text>
-        </View>
-
-        <View style={styles.progressInfo}>
-          <Text style={styles.purpleLabel}>
-            CITY EXPLORER
-          </Text>
-
-          <Text style={styles.cityText}>
-            Aurangabad
-          </Text>
-
-          <View style={styles.longProgressBackground}>
-            <View
-              style={[
-                styles.longProgress,
-                {
-                  width: `${experienceProgress}%`,
-                },
-              ]}
-            />
-          </View>
-
-          <Text style={styles.progressSmall}>
-            {completedQuests}{" "}
-            {completedQuests === 1
-              ? "Experience"
-              : "Experiences"}{" "}
-            completed
-          </Text>
-        </View>
-
-        <Text style={styles.arrow}>›</Text>
-      </View>
-
-      {/* NEARBY QUESTS */}
-
-      <View style={styles.sectionHeader}>
-        <View>
-          <Text style={styles.sectionTitle}>
-            NEARBY QUESTS
-          </Text>
-
-          <Text style={styles.sectionSubtitle}>
-            Adventures waiting for you
-          </Text>
-        </View>
-
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => router.push("/explore")}
-        >
-          <Text style={styles.viewAll}>VIEW ALL</Text>
-        </TouchableOpacity>
-      </View>
-
-      <Quest
-        icon="☕"
-        category="CAFE"
-        title="Cafe Aroma Challenge"
-        distance="0.6 km away"
-        xp="+150 XP"
-        onPress={() =>
-          openQuest(
-            "Cafe Aroma Challenge",
-            "Cafe",
-            "150",
-            "0.6 km",
-            "☕"
-          )
         }
-      />
+      >
+        {/* ===================================================
+            A. TOP GREETING & STATUS BAR
+        =================================================== */}
+        <View style={styles.topBar}>
+          <View style={styles.identityCol}>
+            <View style={styles.greetingRow}>
+              <Text style={styles.greetingText}>{getGreeting()}</Text>
+              <View style={styles.pulseIndicator} />
+            </View>
+            <Text style={styles.explorerName} numberOfLines={1}>
+              {explorerName}
+            </Text>
+          </View>
 
-      <Quest
-        icon="⚽"
-        category="SPORTS"
-        title="Football Turf Challenge"
-        distance="1.2 km away"
-        xp="+120 XP"
-        onPress={() =>
-          openQuest(
-            "Football Turf Challenge",
-            "Sports",
-            "120",
-            "1.2 km",
-            "⚽"
-          )
-        }
-      />
+          <View style={styles.topActions}>
+            {/* Streak Chip */}
+            <View style={styles.streakChip}>
+              <Text style={styles.streakEmoji}>🔥</Text>
+              <Text style={styles.streakCount}>
+                {currentStreak} {currentStreak === 1 ? "DAY" : "DAYS"}
+              </Text>
+            </View>
 
-      <Quest
-        icon="🍜"
-        category="FOOD"
-        title="Local Food Explorer"
-        distance="1.5 km away"
-        xp="+100 XP"
-        onPress={() =>
-          openQuest(
-            "Local Food Explorer",
-            "Food",
-            "100",
-            "1.5 km",
-            "🍜"
-          )
-        }
-      />
-
-      {/* FRIENDS ACTIVITY */}
-
-      <View style={styles.sectionHeader}>
-        <View>
-          <Text style={styles.sectionTitle}>
-            FRIENDS ACTIVITY
-          </Text>
-
-          <Text style={styles.sectionSubtitle}>
-            See what your friends are doing
-          </Text>
+            {/* Profile Avatar Entry */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open profile dossier"
+              onPress={() => router.push("/profile")}
+              style={({ pressed }) => [styles.avatarBtn, pressed && styles.pressed]}
+            >
+              <Ionicons name="person" size={16} color={Colors.textPrimary} />
+            </Pressable>
+          </View>
         </View>
 
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => router.push("/community")}
-        >
-          <Text style={styles.viewAll}>VIEW ALL</Text>
-        </TouchableOpacity>
-      </View>
+        {/* Location & Sector Tag */}
+        <View style={styles.locationBar}>
+          <View style={styles.locationTag}>
+            <Ionicons name="location-sharp" size={12} color={Colors.accentPrimary} />
+            <Text style={styles.locationText}>{explorerCity.toUpperCase()}</Text>
+          </View>
+          <Text style={styles.sectorActiveText}>SECTOR ACTIVE</Text>
+        </View>
 
-      <View style={styles.friendsCard}>
-        <Friend
-          initial="A"
-          name="Aman"
-          action="unlocked Coffee Hunter badge"
-          time="Just now"
-        />
+        {/* ===================================================
+            B. CINEMATIC FEATURED QUEST HERO
+        =================================================== */}
+        <View style={styles.heroSection}>
+          <FeaturedQuestCard
+            quest={featuredQuestData}
+            onPress={() => openQuest(featuredQuestData)}
+          />
+        </View>
 
-        <Friend
-          initial="S"
-          name="Shruti"
-          action="completed a Trail Adventure"
-          time="1h ago"
-        />
+        {/* ===================================================
+            C. PROGRESSION SNAPSHOT CARD
+        =================================================== */}
+        <View style={styles.progressionCard}>
+          <View style={styles.progressionTopRow}>
+            <LevelBadge level={level} size="md" />
 
-        <Friend
-          initial="U"
-          name="Utkarsh"
-          action="earned +150 XP"
-          time="2h ago"
-        />
-      </View>
+            <View style={styles.adventureBadge}>
+              <Text style={styles.adventureScoreLabel}>ADVENTURE SCORE</Text>
+              <Text style={styles.adventureScoreValue}>{adventureScore}</Text>
+            </View>
+          </View>
 
-      {/* FOOTER */}
+          {/* XP Progress Bar */}
+          <XPProgress
+            currentXP={totalXP % 500}
+            targetXP={500}
+            level={level}
+            color="lime"
+            style={styles.xpTrack}
+          />
 
-      <View style={styles.footer}>
-        <Text style={styles.quote}>
-          "Life is the biggest quest ever created."
-        </Text>
+          {/* Micro Stats Row */}
+          <View style={styles.statsSummaryRow}>
+            <View style={styles.statMini}>
+              <Text style={styles.statMiniValue}>{totalXP.toLocaleString()}</Text>
+              <Text style={styles.statMiniLabel}>TOTAL XP</Text>
+            </View>
 
-        <Text style={styles.footerText}>
-          Go out. Explore it. ✦
-        </Text>
-      </View>
-    </ScrollView>
+            <View style={styles.statDivider} />
+
+            <View style={styles.statMini}>
+              <Text style={styles.statMiniValue}>{completedQuests}</Text>
+              <Text style={styles.statMiniLabel}>MISSIONS COMPLETED</Text>
+            </View>
+
+            <View style={styles.statDivider} />
+
+            <View style={styles.statMini}>
+              <Text style={styles.statMiniValue}>{level}</Text>
+              <Text style={styles.statMiniLabel}>EXPLORER TIER</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* ===================================================
+            D. EXPLORE CATEGORIES RAIL
+        =================================================== */}
+        <View style={styles.categorySection}>
+          <SectionHeader
+            title="Sectors & Categories"
+            subtitle="Filter urban missions by venue type"
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoryRail}
+          >
+            {CATEGORIES.map((cat) => (
+              <FilterChip
+                key={cat}
+                label={cat}
+                selected={selectedCategory === cat}
+                onPress={() => setSelectedCategory(cat)}
+              />
+            ))}
+          </ScrollView>
+        </View>
+
+        {/* ===================================================
+            E. NEARBY MISSIONS LIST
+        =================================================== */}
+        <View style={styles.nearbySection}>
+          <SectionHeader
+            title="Nearby Expeditions"
+            subtitle="Adventures waiting in your radius"
+            badge={filteredNearby.length}
+            actionLabel="EXPLORE MAP"
+            onActionPress={() => router.push("/(tabs)/explore")}
+          />
+
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="small" color={Colors.accentPrimary} />
+              <Text style={styles.loadingText}>Scanning sector telemetry...</Text>
+            </View>
+          ) : filteredNearby.length > 0 ? (
+            <View style={styles.questStack}>
+              {filteredNearby.map((q) => (
+                <QuestCard
+                  key={q.id}
+                  quest={q}
+                  onPress={() => openQuest(q)}
+                  style={styles.questCardSpacing}
+                />
+              ))}
+            </View>
+          ) : (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="compass-outline" size={32} color={Colors.textTertiary} />
+              <Text style={styles.emptyTitle}>NO MISSIONS IN THIS CATEGORY</Text>
+              <Text style={styles.emptySubtitle}>
+                Select another category or explore the global city map.
+              </Text>
+              <Pressable
+                onPress={() => setSelectedCategory("All")}
+                style={styles.resetBtn}
+              >
+                <Text style={styles.resetBtnText}>SHOW ALL MISSIONS</Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+
+        {/* ===================================================
+            F. TACTICAL FOOTER QUOTE
+        =================================================== */}
+        <View style={styles.footer}>
+          <Text style={styles.footerQuote}>
+            "Turn your city into an adventure."
+          </Text>
+          <Text style={styles.footerBrand}>
+            DINEQUEST URBAN RECONNAISSANCE SYSTEM
+          </Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
-
-/* ---------------- COMPONENTS ---------------- */
-
-function Challenge({
-  icon,
-  title,
-  progress,
-  active,
-  completed,
-}: {
-  icon: string;
-  title: string;
-  progress: string;
-  active?: boolean;
-  completed?: boolean;
-}) {
-  return (
-    <View style={styles.challenge}>
-      <View
-        style={[
-          styles.challengeIcon,
-          active && styles.challengeActive,
-          completed && styles.challengeCompleted,
-        ]}
-      >
-        <Text style={styles.challengeEmoji}>{icon}</Text>
-      </View>
-
-      <Text style={styles.challengeTitle}>{title}</Text>
-
-      <Text
-        style={[
-          styles.challengeProgress,
-          completed && styles.completedText,
-        ]}
-      >
-        {progress}
-      </Text>
-    </View>
-  );
-}
-
-function Quest({
-  icon,
-  category,
-  title,
-  distance,
-  xp,
-  onPress,
-}: {
-  icon: string;
-  category: string;
-  title: string;
-  distance: string;
-  xp: string;
-  onPress?: () => void;
-}) {
-  return (
-    <TouchableOpacity style={styles.questCard} activeOpacity={0.82} onPress={onPress}>
-      <View style={styles.questIcon}>
-        <Text style={styles.questEmoji}>{icon}</Text>
-      </View>
-
-      <View style={styles.questInfo}>
-        <Text style={styles.questCategory}>{category}</Text>
-        <Text style={styles.questTitle}>{title}</Text>
-        <Text style={styles.questDistance}>{distance}</Text>
-      </View>
-
-      <View style={styles.questRight}>
-        <Text style={styles.questXP}>{xp}</Text>
-        <Text style={styles.arrow}>›</Text>
-      </View>
-    </TouchableOpacity>
-  );
-}
-
-function Friend({
-  initial,
-  name,
-  action,
-  time,
-}: {
-  initial: string;
-  name: string;
-  action: string;
-  time: string;
-}) {
-  return (
-    <View style={styles.friend}>
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>{initial}</Text>
-      </View>
-
-      <View style={styles.friendInfo}>
-        <Text style={styles.friendText}>
-          <Text style={styles.friendName}>{name}</Text> {action}
-        </Text>
-
-        <Text style={styles.friendTime}>{time}</Text>
-      </View>
-
-      <Text style={styles.friendStar}>✦</Text>
-    </View>
-  );
-}
-
-/* ---------------- STYLES ---------------- */
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.canvas,
+  },
   container: {
     flex: 1,
-    backgroundColor: "#08020F",
   },
-
   content: {
-    padding: 18,
-    paddingBottom: 40,
+    padding: Spacing.lg,
+    paddingBottom: Spacing.huge,
   },
-
-  header: {
+  topBar: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 20,
+    marginBottom: Spacing.xs,
   },
-
-  greeting: {
-    color: "#A98BCF",
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 1.2,
+  identityCol: {
+    flex: 1,
+    marginRight: Spacing.md,
   },
-
-  name: {
-    color: "#FFFFFF",
-    fontSize: 25,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-
-  notification: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "#160C25",
-    borderWidth: 1,
-    borderColor: "#5D2A91",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  notificationIcon: {
-    fontSize: 18,
-  },
-
-  locationCard: {
+  greetingRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#130821",
-    borderWidth: 1,
-    borderColor: "#4B2275",
-    borderRadius: 14,
-    padding: 13,
-    marginBottom: 25,
+    gap: Spacing.xs,
   },
-
-  locationIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#24113A",
+  greetingText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  pulseIndicator: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.accentPrimary,
+  },
+  explorerName: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h1,
+    lineHeight: Typography.lineHeights.h1,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginTop: 2,
+  },
+  topActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  streakChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xxs,
+    backgroundColor: Colors.surfaceCard,
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(255, 184, 0, 0.4)",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radii.full,
+  },
+  streakEmoji: {
+    fontSize: 14,
+  },
+  streakCount: {
+    color: Colors.accentReward,
+    fontSize: Typography.sizes.buttonSm,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wide,
+  },
+  avatarBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.surfaceInteractive,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderStrong,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 11,
   },
-
-  smallLabel: {
-    color: "#9678B8",
-    fontSize: 8,
-    fontWeight: "800",
+  pressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.97 }],
   },
-
+  locationBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Spacing.xl,
+    paddingBottom: Spacing.sm,
+    borderBottomWidth: Borders.hairline,
+    borderBottomColor: Colors.borderSubtle,
+  },
+  locationTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xxs,
+  },
   locationText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "800",
-    marginTop: 2,
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
   },
-
-  arrow: {
-    color: "#B66CFF",
-    fontSize: 25,
+  sectorActiveText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.widest,
   },
-
-  liveStats: {
+  heroSection: {
+    marginBottom: Spacing.xl,
+  },
+  progressionCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.lg,
+    marginBottom: Spacing.xl,
+  },
+  progressionTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Spacing.md,
+  },
+  adventureBadge: {
+    alignItems: "flex-end",
+  },
+  adventureScoreLabel: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  adventureScoreValue: {
+    color: Colors.accentReward,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.black,
+    marginTop: 1,
+  },
+  xpTrack: {
+    marginBottom: Spacing.lg,
+  },
+  statsSummaryRow: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#11061D",
-    borderWidth: 1,
-    borderColor: "#4B2275",
-    borderRadius: 16,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    marginBottom: 25,
+    justifyContent: "space-between",
+    paddingTop: Spacing.md,
+    borderTopWidth: Borders.hairline,
+    borderTopColor: Colors.borderSubtle,
   },
-
-  liveStat: {
+  statMini: {
+    alignItems: "center",
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
   },
-
-  liveStatIcon: {
-    fontSize: 18,
-    marginRight: 8,
+  statMiniValue: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.body,
+    fontWeight: Typography.weights.black,
   },
-
-  liveStatValue: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "900",
-  },
-
-  liveStatLabel: {
-    color: "#806B99",
-    fontSize: 7,
-    fontWeight: "800",
+  statMiniLabel: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
     marginTop: 2,
   },
-
-  liveDivider: {
+  statDivider: {
     width: 1,
-    height: 32,
-    backgroundColor: "#352044",
+    height: 24,
+    backgroundColor: Colors.borderSubtle,
   },
-
-  sectionHeader: {
+  categorySection: {
+    marginBottom: Spacing.xl,
+  },
+  categoryRail: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-    marginBottom: 10,
-    marginTop: 4,
+    gap: Spacing.sm,
+    paddingVertical: Spacing.xxs,
   },
-
-  sectionTitle: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
-    letterSpacing: 0.5,
+  nearbySection: {
+    marginBottom: Spacing.xl,
   },
-
-  sectionSubtitle: {
-    color: "#806B99",
-    fontSize: 9,
-    marginTop: 2,
+  questStack: {
+    gap: Spacing.md,
   },
-
-  progressText: {
-    color: "#FFB000",
-    fontSize: 11,
-    fontWeight: "900",
+  questCardSpacing: {
+    marginBottom: 0,
   },
-
-  viewAll: {
-    color: "#B66CFF",
-    fontSize: 8,
-    fontWeight: "900",
-  },
-
-  adventureCard: {
-    backgroundColor: "#11061D",
-    borderWidth: 1,
-    borderColor: "#4B2275",
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 25,
-  },
-
-  progressBarBackground: {
-    height: 3,
-    backgroundColor: "#32164E",
-    borderRadius: 3,
-    marginBottom: 18,
-  },
-
-  progressBar: {
-    width: "35%",
-    height: 3,
-    backgroundColor: "#A83CFF",
-    borderRadius: 3,
-  },
-
-  challengeRow: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-  },
-
-  challenge: {
-    width: "30%",
-    alignItems: "center",
-  },
-
-  challengeIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 13,
-    backgroundColor: "#21122F",
-    borderWidth: 1,
-    borderColor: "#55316D",
+  loadingContainer: {
+    paddingVertical: Spacing.xxxl,
     alignItems: "center",
     justifyContent: "center",
+    gap: Spacing.sm,
   },
-
-  challengeActive: {
-    borderColor: "#FFAA00",
+  loadingText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.medium,
   },
-
-  challengeCompleted: {
-    borderColor: "#24D38A",
+  emptyContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: Spacing.xxxl,
+    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    gap: Spacing.xs,
   },
-
-  challengeEmoji: {
-    fontSize: 19,
+  emptyTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.body,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wide,
+    marginTop: Spacing.xs,
   },
-
-  challengeTitle: {
-    color: "#FFFFFF",
-    fontSize: 8,
-    fontWeight: "800",
+  emptySubtitle: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
     textAlign: "center",
-    marginTop: 7,
+    lineHeight: Typography.lineHeights.bodySm,
+    maxWidth: 260,
   },
-
-  challengeProgress: {
-    color: "#88759C",
-    fontSize: 8,
-    marginTop: 3,
+  resetBtn: {
+    marginTop: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    backgroundColor: Colors.surfaceInteractive,
+    borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderStrong,
   },
-
-  completedText: {
-    color: "#24D38A",
+  resetBtnText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.buttonSm,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
   },
-
-  rewardRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    borderTopWidth: 1,
-    borderTopColor: "#2D173E",
-    marginTop: 16,
-    paddingTop: 13,
-  },
-
-  rewardLabel: {
-    color: "#806B99",
-    fontSize: 7,
-    fontWeight: "800",
-  },
-
-  rewardValue: {
-    color: "#FFAE00",
-    fontSize: 13,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-
-  badgeText: {
-    color: "#B66CFF",
-    fontSize: 8,
-    fontWeight: "800",
-  },
-
-  progressCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#11061D",
-    borderWidth: 1,
-    borderColor: "#4B2275",
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 25,
-  },
-
-  circle: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    borderWidth: 4,
-    borderColor: "#A83CFF",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 14,
-  },
-
-  circleText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "900",
-  },
-
-  progressInfo: {
-    flex: 1,
-  },
-
-  purpleLabel: {
-    color: "#A83CFF",
-    fontSize: 8,
-    fontWeight: "900",
-  },
-
-  cityText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-
-  longProgressBackground: {
-    height: 5,
-    backgroundColor: "#28143B",
-    borderRadius: 5,
-    marginTop: 9,
-  },
-
-  longProgress: {
-    width: "72%",
-    height: 5,
-    backgroundColor: "#A83CFF",
-    borderRadius: 5,
-  },
-
-  progressSmall: {
-    color: "#796889",
-    fontSize: 7,
-    marginTop: 4,
-  },
-
-  questCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#11061D",
-    borderWidth: 1,
-    borderColor: "#3B1B58",
-    borderRadius: 14,
-    padding: 12,
-    marginBottom: 9,
-  },
-
-  questIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: "#241133",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 11,
-  },
-
-  questEmoji: {
-    fontSize: 19,
-  },
-
-  questInfo: {
-    flex: 1,
-  },
-
-  questCategory: {
-    color: "#A83CFF",
-    fontSize: 7,
-    fontWeight: "900",
-  },
-
-  questTitle: {
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-
-  questDistance: {
-    color: "#796889",
-    fontSize: 8,
-    marginTop: 3,
-  },
-
-  questRight: {
-    alignItems: "flex-end",
-  },
-
-  questXP: {
-    color: "#FFAE00",
-    fontSize: 10,
-    fontWeight: "900",
-    marginBottom: 3,
-  },
-
-  friendsCard: {
-    backgroundColor: "#11061D",
-    borderWidth: 1,
-    borderColor: "#3B1B58",
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    marginBottom: 25,
-  },
-
-  friend: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: "#251231",
-  },
-
-  avatar: {
-    width: 35,
-    height: 35,
-    borderRadius: 18,
-    backgroundColor: "#5D2A91",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 10,
-  },
-
-  avatarText: {
-    color: "#FFFFFF",
-    fontWeight: "900",
-  },
-
-  friendInfo: {
-    flex: 1,
-  },
-
-  friendText: {
-    color: "#A997B6",
-    fontSize: 9,
-  },
-
-  friendName: {
-    color: "#FFFFFF",
-    fontWeight: "900",
-  },
-
-  friendTime: {
-    color: "#675672",
-    fontSize: 7,
-    marginTop: 3,
-  },
-
-  friendStar: {
-    color: "#FFAE00",
-    fontSize: 13,
-  },
-
   footer: {
     alignItems: "center",
-    backgroundColor: "#10051A",
-    borderWidth: 1,
-    borderColor: "#32174A",
-    borderRadius: 14,
-    paddingVertical: 18,
-    marginTop: 5,
+    paddingTop: Spacing.lg,
+    borderTopWidth: Borders.hairline,
+    borderTopColor: Colors.borderSubtle,
+    gap: Spacing.xxs,
   },
-
-  quote: {
-    color: "#B9A9C4",
-    fontSize: 9,
+  footerQuote: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
     fontStyle: "italic",
+    textAlign: "center",
   },
-
-  footerText: {
-    color: "#8A6AA0",
-    fontSize: 7,
-    marginTop: 5,
+  footerBrand: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.widest,
+    textAlign: "center",
   },
 });

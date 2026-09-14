@@ -1,837 +1,703 @@
-import React, {
-  useCallback,
-  useState,
-} from "react";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  RefreshControl,
+  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "expo-router";
-
-const XP_STORAGE_KEY = "@dinequest_total_xp";
+import { Ionicons } from "@expo/vector-icons";
+import { useUser } from "../../context/UserContext";
+import { fetchLeaderboard } from "../../services/user";
+import {
+  Borders,
+  Colors,
+  Elevation,
+  Radii,
+  Spacing,
+  Typography,
+} from "../../constants/tokens";
+import {
+  DineQuestButton,
+  DineQuestCard,
+  LeaderboardRow,
+  PlayerCard,
+  SectionHeader,
+} from "../../components/dinequest";
 
 type Player = {
   id: string;
   name: string;
+  city?: string;
   xp: number;
+  level: number;
+  adventureScore?: number;
   icon: string;
   isCurrentUser?: boolean;
+  rank: number;
 };
 
-const DEMO_PLAYERS: Player[] = [
-  {
-    id: "1",
-    name: "Ayaan",
-    xp: 2450,
-    icon: "🧑",
-  },
-  {
-    id: "2",
-    name: "Rahul",
-    xp: 2120,
-    icon: "👨",
-  },
-  {
-    id: "3",
-    name: "Sara",
-    xp: 1890,
-    icon: "👩",
-  },
-  {
-    id: "4",
-    name: "Arman",
-    xp: 850,
-    icon: "🧑‍💻",
-  },
-  {
-    id: "5",
-    name: "Zoya",
-    xp: 620,
-    icon: "👩‍🎨",
-  },
-];
+const getPlayerIcon = (name: string, isCurrentUser?: boolean) => {
+  if (isCurrentUser) return "👤";
+  const icons = ["🧑", "👨", "👩", "🧑‍💻", "👩‍🎨", "🧗", "🏃", "🚴"];
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = (hash + name.charCodeAt(i)) % icons.length;
+  }
+  return icons[hash];
+};
 
 export default function CommunityScreen() {
-  const [myXP, setMyXP] = useState(0);
+  const { user } = useUser();
+  const [players, setPlayers] = useState<Player[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(false);
 
-  const loadXP = useCallback(async () => {
+  const loadLeaderboardData = useCallback(async (isPullToRefresh = false) => {
     try {
-      setLoading(true);
+      if (isPullToRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(false);
 
-      const savedXP =
-        await AsyncStorage.getItem(
-          XP_STORAGE_KEY
+      const result = await fetchLeaderboard(user?.city);
+
+      if (result && Array.isArray(result.leaderboard)) {
+        const mappedPlayers: Player[] = result.leaderboard.map(
+          (item, index) => {
+            const isCurrent = Boolean(
+              user?.name &&
+                item.name.trim().toLowerCase() ===
+                  user.name.trim().toLowerCase()
+            );
+
+            return {
+              id: `player-${index}-${item.name}`,
+              name: item.name,
+              city: item.city,
+              xp: typeof item.xp === "number" ? item.xp : 0,
+              level:
+                typeof item.level === "number"
+                  ? item.level
+                  : Math.floor((item.xp || 0) / 500) + 1,
+              adventureScore: item.adventureScore,
+              icon: getPlayerIcon(item.name, isCurrent),
+              isCurrentUser: isCurrent,
+              rank: item.rank || index + 1,
+            };
+          }
         );
 
-      setMyXP(
-        savedXP ? Number(savedXP) : 0
-      );
-    } catch (error) {
-      console.error(
-        "Failed to load leaderboard XP:",
-        error
-      );
+        setPlayers(mappedPlayers);
+      } else {
+        setPlayers([]);
+      }
+    } catch (err) {
+      console.error("Failed to load leaderboard data:", err);
+      setError(true);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  }, []);
+  }, [user?.name, user?.city]);
 
   useFocusEffect(
     useCallback(() => {
-      loadXP();
-    }, [loadXP])
+      loadLeaderboardData();
+    }, [loadLeaderboardData])
   );
 
-  const players: Player[] = [
-    ...DEMO_PLAYERS,
-    {
-      id: "me",
-      name: "Mudassir",
-      xp: myXP,
-      icon: "👤",
-      isCurrentUser: true,
-    },
-  ];
-
-  const sortedPlayers = [...players].sort(
-    (a, b) => b.xp - a.xp
-  );
+  const userIndex = players.findIndex((player) => player.isCurrentUser);
 
   const myRank =
-    sortedPlayers.findIndex(
-      (player) => player.id === "me"
-    ) + 1;
+    user?.ranking?.city ??
+    user?.ranking?.global ??
+    (userIndex !== -1 ? players[userIndex].rank : null);
 
-  const topThree =
-    sortedPlayers.slice(0, 3);
+  const explorerName = user?.name || "Explorer";
+  const explorerXP =
+    typeof user?.xp === "number"
+      ? user.xp
+      : userIndex !== -1
+      ? players[userIndex].xp
+      : 0;
+  const explorerCity = user?.city || "Global Division";
+
+  const topThree = players.slice(0, 3);
+  const remainingPlayers = players.slice(3);
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={
-        styles.contentContainer
-      }
-      showsVerticalScrollIndicator={false}
-    >
-      {/* HEADER */}
-
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>
-            LEADERBOARD
-          </Text>
-
-          <Text style={styles.subtitle}>
-            Compete with fellow explorers
-          </Text>
-        </View>
-
-        <View style={styles.trophyCircle}>
-          <Text style={styles.trophy}>
-            🏆
-          </Text>
-        </View>
-      </View>
-
-      {loading ? (
-        <View
-          style={styles.loadingContainer}
-        >
-          <ActivityIndicator
-            size="large"
-            color="#A83CFF"
+    <SafeAreaView style={styles.safeArea}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.contentContainer}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => loadLeaderboardData(true)}
+            tintColor={Colors.accentPrimary}
+            colors={[Colors.accentPrimary]}
           />
+        }
+      >
+        {/* ===================================================
+            A. TOP COMMUNITY / LEADERBOARD HEADER
+        =================================================== */}
+        <View style={styles.header}>
+          <View style={styles.headerTitleCol}>
+            <View style={styles.headerPillRow}>
+              <View style={styles.pulseDot} />
+              <Text style={styles.headerPillText}>
+                {user?.city
+                  ? `${user.city.toUpperCase()} DIVISION`
+                  : "GLOBAL DIVISION"}
+              </Text>
+            </View>
+            <Text style={styles.headerTitle}>City Leaderboard</Text>
+            <Text style={styles.headerSubtitle}>
+              Real-time competitive standings of verified explorers
+            </Text>
+          </View>
+
+          <View style={styles.trophyRing}>
+            <Ionicons name="trophy" size={22} color={Colors.accentReward} />
+          </View>
         </View>
-      ) : (
-        <>
-          {/* MY RANK */}
 
-          <View style={styles.myRankCard}>
-            <View style={styles.myRankLeft}>
-              <Text style={styles.myRankLabel}>
-                YOUR RANK
-              </Text>
-
-              <Text style={styles.myRankNumber}>
-                #{myRank}
-              </Text>
-            </View>
-
-            <View style={styles.myRankCenter}>
-              <View style={styles.myAvatar}>
-                <Text style={styles.myAvatarText}>
-                  👤
-                </Text>
-              </View>
-
-              <View>
-                <Text style={styles.myName}>
-                  Mudassir
-                </Text>
-
-                <Text style={styles.myXP}>
-                  {myXP} XP
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.rankBadge}>
-              <Text style={styles.rankBadgeText}>
-                {myRank <= 3
-                  ? "TOP 3"
-                  : "RANKED"}
-              </Text>
-            </View>
+        {loading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={Colors.accentPrimary} />
+            <Text style={styles.loadingText}>
+              CONNECTING TO LEADERBOARD SENSORS...
+            </Text>
           </View>
-
-          {/* TOP 3 */}
-
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>
-                TOP EXPLORERS
-              </Text>
-
-              <Text style={styles.sectionSubtitle}>
-                The city's highest XP earners
-              </Text>
+        ) : error ? (
+          /* ===================================================
+              ERROR RECOVERY STATE
+          =================================================== */
+          <DineQuestCard variant="default" padding="lg" style={styles.errorCard}>
+            <View style={styles.errorIconBox}>
+              <Ionicons
+                name="cloud-offline-outline"
+                size={32}
+                color={Colors.accentDanger}
+              />
             </View>
-          </View>
-
-          <View style={styles.podium}>
-            {/* SECOND */}
-
-            {topThree[1] && (
-              <View
-                style={[
-                  styles.podiumPlayer,
-                  styles.secondPlace,
-                ]}
-              >
-                <View style={styles.podiumAvatar}>
-                  <Text style={styles.podiumEmoji}>
-                    {topThree[1].icon}
+            <Text style={styles.errorTitle}>TELEMETRY LINK OFFLINE</Text>
+            <Text style={styles.errorSubtitle}>
+              Unable to reach the live city leaderboard. Please check your
+              network connection and retry.
+            </Text>
+            <DineQuestButton
+              label="RETRY CONNECTION"
+              variant="secondary"
+              size="md"
+              icon="refresh"
+              onPress={() => loadLeaderboardData()}
+              style={styles.retryBtn}
+            />
+          </DineQuestCard>
+        ) : (
+          <>
+            {/* ===================================================
+                B. YOUR CURRENT STANDING CARD
+            =================================================== */}
+            <DineQuestCard
+              variant="accent"
+              padding="lg"
+              style={styles.myRankCard}
+            >
+              <View style={styles.myRankHeaderRow}>
+                <View style={styles.myRankBadge}>
+                  <Text style={styles.myRankBadgeLabel}>YOUR RANK</Text>
+                  <Text style={styles.myRankBadgeNumber}>
+                    {myRank ? `#${myRank}` : "UNRANKED"}
                   </Text>
                 </View>
 
-                <Text
-                  style={styles.podiumRank}
-                >
-                  🥈
-                </Text>
+                <View style={styles.myRankDivider} />
 
-                <Text
-                  style={styles.podiumName}
-                  numberOfLines={1}
-                >
-                  {topThree[1].name}
-                </Text>
+                <View style={styles.myRankInfoCol}>
+                  <View style={styles.myRankIdentityRow}>
+                    <Text style={styles.myRankName} numberOfLines={1}>
+                      {explorerName}
+                    </Text>
+                    <View style={styles.youIndicator}>
+                      <Text style={styles.youIndicatorText}>YOU</Text>
+                    </View>
+                  </View>
 
-                <Text style={styles.podiumXP}>
-                  {topThree[1].xp} XP
-                </Text>
-              </View>
-            )}
-
-            {/* FIRST */}
-
-            {topThree[0] && (
-              <View
-                style={[
-                  styles.podiumPlayer,
-                  styles.firstPlace,
-                ]}
-              >
-                <Text style={styles.crown}>
-                  👑
-                </Text>
-
-                <View
-                  style={styles.firstAvatar}
-                >
-                  <Text
-                    style={styles.firstEmoji}
-                  >
-                    {topThree[0].icon}
+                  <Text style={styles.myRankSector}>
+                    SECTOR: {explorerCity.toUpperCase()}
                   </Text>
-                </View>
 
-                <Text
-                  style={styles.podiumRank}
-                >
-                  🥇
-                </Text>
-
-                <Text
-                  style={styles.firstName}
-                  numberOfLines={1}
-                >
-                  {topThree[0].name}
-                </Text>
-
-                <Text style={styles.firstXP}>
-                  {topThree[0].xp} XP
-                </Text>
-              </View>
-            )}
-
-            {/* THIRD */}
-
-            {topThree[2] && (
-              <View
-                style={[
-                  styles.podiumPlayer,
-                  styles.thirdPlace,
-                ]}
-              >
-                <View
-                  style={styles.podiumAvatar}
-                >
-                  <Text
-                    style={styles.podiumEmoji}
-                  >
-                    {topThree[2].icon}
-                  </Text>
-                </View>
-
-                <Text
-                  style={styles.podiumRank}
-                >
-                  🥉
-                </Text>
-
-                <Text
-                  style={styles.podiumName}
-                  numberOfLines={1}
-                >
-                  {topThree[2].name}
-                </Text>
-
-                <Text style={styles.podiumXP}>
-                  {topThree[2].xp} XP
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {/* RANKING LIST */}
-
-          <View style={styles.rankingCard}>
-            <View style={styles.rankingHeader}>
-              <Text style={styles.rankingTitle}>
-                ALL EXPLORERS
-              </Text>
-
-              <Text style={styles.rankingCount}>
-                {sortedPlayers.length} players
-              </Text>
-            </View>
-
-            {sortedPlayers.map(
-              (player, index) => {
-                const rank = index + 1;
-
-                return (
-                  <View
-                    key={player.id}
-                    style={[
-                      styles.playerRow,
-                      player.isCurrentUser &&
-                        styles.currentUserRow,
-                    ]}
-                  >
-                    {/* RANK */}
-
-                    <View
-                      style={styles.rankColumn}
-                    >
-                      <Text
-                        style={[
-                          styles.rankNumber,
-                          player.isCurrentUser &&
-                            styles.currentUserRank,
-                        ]}
-                      >
-                        {rank}
-                      </Text>
-                    </View>
-
-                    {/* AVATAR */}
-
-                    <View
-                      style={[
-                        styles.playerAvatar,
-                        player.isCurrentUser &&
-                          styles.currentUserAvatar,
-                      ]}
-                    >
-                      <Text
-                        style={styles.playerEmoji}
-                      >
-                        {player.icon}
-                      </Text>
-                    </View>
-
-                    {/* NAME */}
-
-                    <View
-                      style={styles.playerInfo}
-                    >
-                      <Text
-                        style={[
-                          styles.playerName,
-                          player.isCurrentUser &&
-                            styles.currentUserName,
-                        ]}
-                      >
-                        {player.name}
-                        {player.isCurrentUser
-                          ? "  (YOU)"
-                          : ""}
-                      </Text>
-
-                      <Text
-                        style={styles.playerLevel}
-                      >
-                        Level{" "}
-                        {Math.floor(
-                          player.xp / 500
-                        ) + 1}
-                      </Text>
-                    </View>
-
-                    {/* XP */}
-
-                    <Text
-                      style={[
-                        styles.playerXP,
-                        player.isCurrentUser &&
-                          styles.currentUserXP,
-                      ]}
-                    >
-                      {player.xp} XP
+                  <View style={styles.myRankXPBadge}>
+                    <Ionicons
+                      name="flash"
+                      size={12}
+                      color={Colors.accentReward}
+                    />
+                    <Text style={styles.myRankXPText}>
+                      {explorerXP.toLocaleString()} XP
                     </Text>
                   </View>
-                );
-              }
-            )}
-          </View>
+                </View>
+              </View>
 
-          {/* FOOTER */}
+              {!myRank && (
+                <Text style={styles.unrankedHint}>
+                  Complete a quest to register your standing on the city leaderboard.
+                </Text>
+              )}
+            </DineQuestCard>
 
-          <View style={styles.footerCard}>
-            <Text style={styles.footerIcon}>
-              ⚡
-            </Text>
+            {/* ===================================================
+                C. TOP 3 PODIUM (Real Players Only)
+            =================================================== */}
+            {topThree.length > 0 ? (
+              <View style={styles.podiumSection}>
+                <SectionHeader
+                  title="Sector Vanguard"
+                  subtitle="Top 3 ranked city explorers"
+                />
 
-            <View style={styles.footerInfo}>
-              <Text style={styles.footerTitle}>
-                Keep exploring!
-              </Text>
+                <View style={styles.podiumContainer}>
+                  {/* Rank 2 (Left) */}
+                  {topThree[1] ? (
+                    <PlayerCard
+                      rank={2}
+                      name={topThree[1].name}
+                      xp={topThree[1].xp}
+                      avatarEmoji={topThree[1].icon}
+                      isCurrentUser={topThree[1].isCurrentUser}
+                      style={styles.podiumCard2}
+                    />
+                  ) : (
+                    <View style={styles.podiumSpacer} />
+                  )}
 
-              <Text style={styles.footerText}>
-                Complete more quests to climb
-                the leaderboard.
-              </Text>
+                  {/* Rank 1 (Center - Elevated) */}
+                  {topThree[0] ? (
+                    <PlayerCard
+                      rank={1}
+                      name={topThree[0].name}
+                      xp={topThree[0].xp}
+                      avatarEmoji={topThree[0].icon}
+                      isCurrentUser={topThree[0].isCurrentUser}
+                      style={styles.podiumCard1}
+                    />
+                  ) : null}
+
+                  {/* Rank 3 (Right) */}
+                  {topThree[2] ? (
+                    <PlayerCard
+                      rank={3}
+                      name={topThree[2].name}
+                      xp={topThree[2].xp}
+                      avatarEmoji={topThree[2].icon}
+                      isCurrentUser={topThree[2].isCurrentUser}
+                      style={styles.podiumCard3}
+                    />
+                  ) : (
+                    <View style={styles.podiumSpacer} />
+                  )}
+                </View>
+              </View>
+            ) : null}
+
+            {/* ===================================================
+                D. COMPLETE STANDINGS LIST (LeaderboardRow)
+            =================================================== */}
+            <View style={styles.standingsSection}>
+              <SectionHeader
+                title="Active Standings"
+                subtitle="All verified explorers ranked by accumulated XP"
+                badge={players.length}
+              />
+
+              {players.length === 0 ? (
+                <DineQuestCard
+                  variant="default"
+                  padding="lg"
+                  style={styles.emptyCard}
+                >
+                  <View style={styles.emptyIconRing}>
+                    <Ionicons
+                      name="trophy-outline"
+                      size={32}
+                      color={Colors.textTertiary}
+                    />
+                  </View>
+                  <Text style={styles.emptyTitle}>NO EXPLORERS RANKED</Text>
+                  <Text style={styles.emptySubtitle}>
+                    Be the first explorer to complete a mission in this sector
+                    and claim the #1 rank.
+                  </Text>
+                </DineQuestCard>
+              ) : (
+                <View style={styles.standingsList}>
+                  {players.map((player) => (
+                    <LeaderboardRow
+                      key={player.id}
+                      rank={player.rank}
+                      name={player.name}
+                      xp={player.xp}
+                      city={player.city}
+                      avatarEmoji={player.icon}
+                      isCurrentUser={player.isCurrentUser}
+                    />
+                  ))}
+                </View>
+              )}
             </View>
-          </View>
-        </>
-      )}
-    </ScrollView>
+
+            {/* ===================================================
+                E. COMPETITIVE MOTIVATION FOOTER
+            =================================================== */}
+            <DineQuestCard
+              variant="default"
+              padding="md"
+              style={styles.motivationCard}
+            >
+              <View style={styles.motivationRow}>
+                <View style={styles.motivationIconBox}>
+                  <Ionicons
+                    name="compass"
+                    size={22}
+                    color={Colors.accentPrimary}
+                  />
+                </View>
+
+                <View style={styles.motivationTextCol}>
+                  <Text style={styles.motivationTitle}>
+                    CLIMB THE LEADERBOARD
+                  </Text>
+                  <Text style={styles.motivationText}>
+                    New missions refresh continuously across city sectors.
+                    Complete high-difficulty quests to harvest bonus XP.
+                  </Text>
+                </View>
+              </View>
+            </DineQuestCard>
+          </>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  safeArea: {
+    flex: 1,
+    backgroundColor: Colors.canvas,
+  },
   container: {
     flex: 1,
-    backgroundColor: "#08020F",
   },
-
   contentContainer: {
-    paddingHorizontal: 18,
-    paddingTop: 20,
-    paddingBottom: 120,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.huge + 60,
   },
 
+  /* ---------------------------------------------------
+     TOP HEADER
+  --------------------------------------------------- */
   header: {
     flexDirection: "row",
+    alignItems: "flex-start",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
+    marginBottom: Spacing.lg,
   },
-
-  title: {
-    color: "#FFFFFF",
-    fontSize: 27,
-    fontWeight: "900",
-    letterSpacing: 0.5,
-  },
-
-  subtitle: {
-    color: "#9787A5",
-    fontSize: 12,
-    marginTop: 5,
-  },
-
-  trophyCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 17,
-    backgroundColor: "#160923",
-    borderWidth: 1.5,
-    borderColor: "#7432A5",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  trophy: {
-    fontSize: 25,
-  },
-
-  loadingContainer: {
-    height: 400,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  myRankCard: {
-    padding: 16,
-    borderRadius: 20,
-    backgroundColor: "#160923",
-    borderWidth: 1.5,
-    borderColor: "#7B32B0",
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  myRankLeft: {
-    alignItems: "center",
-    width: 55,
-  },
-
-  myRankLabel: {
-    color: "#9787A5",
-    fontSize: 8,
-    fontWeight: "900",
-    letterSpacing: 0.5,
-  },
-
-  myRankNumber: {
-    color: "#C179FF",
-    fontSize: 23,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-
-  myRankCenter: {
+  headerTitleCol: {
     flex: 1,
+  },
+  headerPillRow: {
     flexDirection: "row",
     alignItems: "center",
-    marginLeft: 8,
+    gap: Spacing.xs,
+    marginBottom: Spacing.xxs,
   },
-
-  myAvatar: {
-    width: 45,
-    height: 45,
-    borderRadius: 15,
-    backgroundColor: "#29103D",
+  pulseDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: Colors.accentPrimary,
+  },
+  headerPillText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.widest,
+  },
+  headerTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h1,
+    lineHeight: Typography.lineHeights.h1,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginBottom: 2,
+  },
+  headerSubtitle: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    lineHeight: Typography.lineHeights.bodySm,
+  },
+  trophyRing: {
+    width: 46,
+    height: 46,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surfaceInteractive,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 10,
+    marginLeft: Spacing.md,
+    ...Elevation.card,
   },
 
-  myAvatarText: {
-    fontSize: 22,
+  /* ---------------------------------------------------
+     LOADING & ERROR STATES
+  --------------------------------------------------- */
+  loadingContainer: {
+    paddingVertical: Spacing.huge,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.md,
+  },
+  loadingText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  errorCard: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: Spacing.xxl,
+  },
+  errorIconBox: {
+    width: 60,
+    height: 60,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.accentDangerMuted,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderDanger,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: Spacing.md,
+  },
+  errorTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h4,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wider,
+    marginBottom: Spacing.xs,
+  },
+  errorSubtitle: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    textAlign: "center",
+    lineHeight: Typography.lineHeights.bodySm,
+    maxWidth: 280,
+    marginBottom: Spacing.lg,
+  },
+  retryBtn: {
+    minWidth: 200,
   },
 
-  myName: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
+  /* ---------------------------------------------------
+     YOUR RANK CARD
+  --------------------------------------------------- */
+  myRankCard: {
+    marginBottom: Spacing.lg,
+  },
+  myRankHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  myRankBadge: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingRight: Spacing.md,
+  },
+  myRankBadgeLabel: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.widest,
+    marginBottom: 2,
+  },
+  myRankBadgeNumber: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.stat,
+    lineHeight: Typography.lineHeights.stat,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.tight,
+  },
+  myRankDivider: {
+    width: 1,
+    height: 48,
+    backgroundColor: Colors.borderSubtle,
+    marginRight: Spacing.md,
+  },
+  myRankInfoCol: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  myRankIdentityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    marginBottom: 2,
+  },
+  myRankName: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h4,
+    fontWeight: Typography.weights.black,
+    flexShrink: 1,
+  },
+  youIndicator: {
+    backgroundColor: Colors.accentPrimary,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 1,
+    borderRadius: Radii.sm,
+  },
+  youIndicatorText: {
+    color: Colors.textInverse,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wide,
+  },
+  myRankSector: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.semiBold,
+    marginBottom: 4,
+  },
+  myRankXPBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  myRankXPText: {
+    color: Colors.accentReward,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.black,
+  },
+  unrankedHint: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    marginTop: Spacing.sm,
+    textAlign: "center",
   },
 
-  myXP: {
-    color: "#FFB52B",
-    fontSize: 11,
-    fontWeight: "800",
-    marginTop: 3,
+  /* ---------------------------------------------------
+     TOP 3 PODIUM
+  --------------------------------------------------- */
+  podiumSection: {
+    marginBottom: Spacing.xl,
   },
-
-  rankBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    borderRadius: 9,
-    backgroundColor: "#29103D",
-  },
-
-  rankBadgeText: {
-    color: "#C179FF",
-    fontSize: 8,
-    fontWeight: "900",
-  },
-
-  sectionHeader: {
-    marginTop: 25,
-    marginBottom: 12,
-  },
-
-  sectionTitle: {
-    color: "#FFFFFF",
-    fontSize: 17,
-    fontWeight: "900",
-    letterSpacing: 0.5,
-  },
-
-  sectionSubtitle: {
-    color: "#756580",
-    fontSize: 11,
-    marginTop: 4,
-  },
-
-  podium: {
-    height: 235,
+  podiumContainer: {
     flexDirection: "row",
     alignItems: "flex-end",
-    justifyContent: "center",
-    gap: 8,
+    gap: Spacing.sm,
+    paddingTop: Spacing.md,
+  },
+  podiumCard1: {
+    flex: 1.1,
+  },
+  podiumCard2: {
+    flex: 1,
+  },
+  podiumCard3: {
+    flex: 1,
+  },
+  podiumSpacer: {
+    flex: 1,
   },
 
-  podiumPlayer: {
-    width: "30%",
+  /* ---------------------------------------------------
+     STANDINGS LIST
+  --------------------------------------------------- */
+  standingsSection: {
+    marginBottom: Spacing.xl,
+  },
+  standingsList: {
+    gap: Spacing.xxs,
+  },
+  emptyCard: {
     alignItems: "center",
-    paddingTop: 12,
-    borderRadius: 18,
-    backgroundColor: "#12071E",
-    borderWidth: 1,
-    borderColor: "#3D2453",
+    justifyContent: "center",
+    paddingVertical: Spacing.xl,
   },
-
-  firstPlace: {
-    height: 210,
-    borderColor: "#8B2CFF",
-    backgroundColor: "#1B0C2B",
-  },
-
-  secondPlace: {
-    height: 175,
-  },
-
-  thirdPlace: {
-    height: 160,
-  },
-
-  crown: {
-    position: "absolute",
-    top: -19,
-    fontSize: 25,
-  },
-
-  podiumAvatar: {
+  emptyIconRing: {
     width: 52,
     height: 52,
-    borderRadius: 17,
-    backgroundColor: "#29103D",
+    borderRadius: Radii.full,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: Spacing.md,
+  },
+  emptyTitle: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+    marginBottom: 4,
+  },
+  emptySubtitle: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.meta,
+    lineHeight: Typography.lineHeights.meta,
+    textAlign: "center",
+    maxWidth: 280,
+  },
+
+  /* ---------------------------------------------------
+     COMPETITIVE MOTIVATION CARD
+  --------------------------------------------------- */
+  motivationCard: {
+    marginBottom: Spacing.md,
+  },
+  motivationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+  },
+  motivationIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.accentPrimaryMuted,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderAccent,
     alignItems: "center",
     justifyContent: "center",
   },
-
-  firstAvatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    backgroundColor: "#351052",
-    borderWidth: 2,
-    borderColor: "#A83CFF",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  podiumEmoji: {
-    fontSize: 25,
-  },
-
-  firstEmoji: {
-    fontSize: 30,
-  },
-
-  podiumRank: {
-    fontSize: 18,
-    marginTop: 5,
-  },
-
-  podiumName: {
-    color: "#FFFFFF",
-    fontSize: 11,
-    fontWeight: "900",
-    marginTop: 2,
-    maxWidth: 80,
-  },
-
-  firstName: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
-    marginTop: 2,
-  },
-
-  podiumXP: {
-    color: "#FFB52B",
-    fontSize: 10,
-    fontWeight: "900",
-    marginTop: 3,
-  },
-
-  firstXP: {
-    color: "#FFB52B",
-    fontSize: 12,
-    fontWeight: "900",
-    marginTop: 3,
-  },
-
-  rankingCard: {
-    marginTop: 15,
-    padding: 16,
-    borderRadius: 20,
-    backgroundColor: "#12071E",
-    borderWidth: 1,
-    borderColor: "#3D2453",
-  },
-
-  rankingHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 5,
-  },
-
-  rankingTitle: {
-    color: "#C179FF",
-    fontSize: 10,
-    fontWeight: "900",
-    letterSpacing: 1,
-  },
-
-  rankingCount: {
-    color: "#756580",
-    fontSize: 10,
-  },
-
-  playerRow: {
-    minHeight: 65,
-    flexDirection: "row",
-    alignItems: "center",
-    borderTopWidth: 1,
-    borderTopColor: "#2A1738",
-  },
-
-  currentUserRow: {
-    marginHorizontal: -6,
-    paddingHorizontal: 6,
-    borderRadius: 12,
-    backgroundColor: "#1B0C2B",
-    borderTopColor: "#63328A",
-  },
-
-  rankColumn: {
-    width: 28,
-    alignItems: "center",
-  },
-
-  rankNumber: {
-    color: "#8F7DA0",
-    fontSize: 13,
-    fontWeight: "900",
-  },
-
-  currentUserRank: {
-    color: "#C179FF",
-  },
-
-  playerAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 13,
-    backgroundColor: "#29103D",
-    alignItems: "center",
-    justifyContent: "center",
-    marginLeft: 4,
-  },
-
-  currentUserAvatar: {
-    borderWidth: 1,
-    borderColor: "#A83CFF",
-  },
-
-  playerEmoji: {
-    fontSize: 20,
-  },
-
-  playerInfo: {
-    flex: 1,
-    marginLeft: 10,
-  },
-
-  playerName: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "900",
-  },
-
-  currentUserName: {
-    color: "#C179FF",
-  },
-
-  playerLevel: {
-    color: "#756580",
-    fontSize: 9,
-    marginTop: 3,
-  },
-
-  playerXP: {
-    color: "#FFB52B",
-    fontSize: 11,
-    fontWeight: "900",
-  },
-
-  currentUserXP: {
-    color: "#FFB52B",
-    fontSize: 12,
-  },
-
-  footerCard: {
-    marginTop: 14,
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: "#160923",
-    borderWidth: 1,
-    borderColor: "#4E2769",
-    flexDirection: "row",
-    alignItems: "center",
-  },
-
-  footerIcon: {
-    fontSize: 25,
-    marginRight: 12,
-  },
-
-  footerInfo: {
+  motivationTextCol: {
     flex: 1,
   },
-
-  footerTitle: {
-    color: "#FFFFFF",
-    fontSize: 13,
-    fontWeight: "900",
+  motivationTitle: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wider,
+    marginBottom: 2,
   },
-
-  footerText: {
-    color: "#8F7DA0",
-    fontSize: 10,
-    marginTop: 3,
+  motivationText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+    lineHeight: Typography.lineHeights.meta,
   },
 });
