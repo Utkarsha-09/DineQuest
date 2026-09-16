@@ -57,55 +57,58 @@ export default function CommunityScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
 
-  const loadLeaderboardData = useCallback(async (isPullToRefresh = false) => {
-    try {
-      if (isPullToRefresh) {
-        setRefreshing(true);
-      } else {
-        setLoading(true);
+  const loadLeaderboardData = useCallback(
+    async (isPullToRefresh = false) => {
+      try {
+        if (isPullToRefresh) {
+          setRefreshing(true);
+        } else {
+          setLoading(true);
+        }
+        setError(false);
+
+        const result = await fetchLeaderboard(user?.city);
+
+        if (result && Array.isArray(result.leaderboard)) {
+          const mappedPlayers: Player[] = result.leaderboard.map(
+            (item, index) => {
+              const isCurrent = Boolean(
+                user?.name &&
+                  item.name.trim().toLowerCase() ===
+                    user.name.trim().toLowerCase()
+              );
+
+              return {
+                id: `player-${index}-${item.name}`,
+                name: item.name,
+                city: item.city,
+                xp: typeof item.xp === "number" ? item.xp : 0,
+                level:
+                  typeof item.level === "number"
+                    ? item.level
+                    : Math.floor((item.xp || 0) / 500) + 1,
+                adventureScore: item.adventureScore,
+                icon: getPlayerIcon(item.name, isCurrent),
+                isCurrentUser: isCurrent,
+                rank: item.rank || index + 1,
+              };
+            }
+          );
+
+          setPlayers(mappedPlayers);
+        } else {
+          setPlayers([]);
+        }
+      } catch (err) {
+        console.error("Failed to load leaderboard data:", err);
+        setError(true);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-      setError(false);
-
-      const result = await fetchLeaderboard(user?.city);
-
-      if (result && Array.isArray(result.leaderboard)) {
-        const mappedPlayers: Player[] = result.leaderboard.map(
-          (item, index) => {
-            const isCurrent = Boolean(
-              user?.name &&
-                item.name.trim().toLowerCase() ===
-                  user.name.trim().toLowerCase()
-            );
-
-            return {
-              id: `player-${index}-${item.name}`,
-              name: item.name,
-              city: item.city,
-              xp: typeof item.xp === "number" ? item.xp : 0,
-              level:
-                typeof item.level === "number"
-                  ? item.level
-                  : Math.floor((item.xp || 0) / 500) + 1,
-              adventureScore: item.adventureScore,
-              icon: getPlayerIcon(item.name, isCurrent),
-              isCurrentUser: isCurrent,
-              rank: item.rank || index + 1,
-            };
-          }
-        );
-
-        setPlayers(mappedPlayers);
-      } else {
-        setPlayers([]);
-      }
-    } catch (err) {
-      console.error("Failed to load leaderboard data:", err);
-      setError(true);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [user?.name, user?.city]);
+    },
+    [user?.name, user?.city]
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -127,10 +130,9 @@ export default function CommunityScreen() {
       : userIndex !== -1
       ? players[userIndex].xp
       : 0;
-  const explorerCity = user?.city || "Global Division";
+  const explorerCity = user?.city || "Your City";
 
   const topThree = players.slice(0, 3);
-  const remainingPlayers = players.slice(3);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -148,21 +150,18 @@ export default function CommunityScreen() {
         }
       >
         {/* ===================================================
-            A. TOP COMMUNITY / LEADERBOARD HEADER
+            A. TOP HEADER — CITY LEADERBOARD
         =================================================== */}
         <View style={styles.header}>
           <View style={styles.headerTitleCol}>
-            <View style={styles.headerPillRow}>
-              <View style={styles.pulseDot} />
-              <Text style={styles.headerPillText}>
-                {user?.city
-                  ? `${user.city.toUpperCase()} DIVISION`
-                  : "GLOBAL DIVISION"}
-              </Text>
-            </View>
+            <Text style={styles.screenLabel}>
+              {user?.city
+                ? user.city.toUpperCase()
+                : "YOUR CITY"}
+            </Text>
             <Text style={styles.headerTitle}>City Leaderboard</Text>
             <Text style={styles.headerSubtitle}>
-              Real-time competitive standings of verified explorers
+              Top explorers ranked by XP earned
             </Text>
           </View>
 
@@ -175,12 +174,12 @@ export default function CommunityScreen() {
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={Colors.accentPrimary} />
             <Text style={styles.loadingText}>
-              CONNECTING TO LEADERBOARD SENSORS...
+              Loading leaderboard...
             </Text>
           </View>
         ) : error ? (
           /* ===================================================
-              ERROR RECOVERY STATE
+              ERROR STATE
           =================================================== */
           <DineQuestCard variant="default" padding="lg" style={styles.errorCard}>
             <View style={styles.errorIconBox}>
@@ -190,13 +189,13 @@ export default function CommunityScreen() {
                 color={Colors.accentDanger}
               />
             </View>
-            <Text style={styles.errorTitle}>TELEMETRY LINK OFFLINE</Text>
+            <Text style={styles.errorTitle}>Couldn't Load Leaderboard</Text>
             <Text style={styles.errorSubtitle}>
-              Unable to reach the live city leaderboard. Please check your
-              network connection and retry.
+              Unable to reach the city leaderboard. Please check your
+              connection and try again.
             </Text>
             <DineQuestButton
-              label="RETRY CONNECTION"
+              label="TRY AGAIN"
               variant="secondary"
               size="md"
               icon="refresh"
@@ -207,40 +206,39 @@ export default function CommunityScreen() {
         ) : (
           <>
             {/* ===================================================
-                B. YOUR CURRENT STANDING CARD
+                B. YOUR POSITION CARD
             =================================================== */}
             <DineQuestCard
               variant="accent"
               padding="lg"
               style={styles.myRankCard}
             >
+              <Text style={styles.yourPositionLabel}>YOUR POSITION</Text>
+
               <View style={styles.myRankHeaderRow}>
                 <View style={styles.myRankBadge}>
-                  <Text style={styles.myRankBadgeLabel}>YOUR RANK</Text>
-                  <Text style={styles.myRankBadgeNumber}>
-                    {myRank ? `#${myRank}` : "UNRANKED"}
+                  <Text style={styles.myRankNumber}>
+                    {myRank ? `#${myRank}` : "—"}
                   </Text>
                 </View>
 
                 <View style={styles.myRankDivider} />
 
                 <View style={styles.myRankInfoCol}>
-                  <View style={styles.myRankIdentityRow}>
+                  <View style={styles.myRankNameRow}>
                     <Text style={styles.myRankName} numberOfLines={1}>
                       {explorerName}
                     </Text>
-                    <View style={styles.youIndicator}>
-                      <Text style={styles.youIndicatorText}>YOU</Text>
+                    <View style={styles.youTag}>
+                      <Text style={styles.youTagText}>YOU</Text>
                     </View>
                   </View>
 
-                  <Text style={styles.myRankSector}>
-                    SECTOR: {explorerCity.toUpperCase()}
-                  </Text>
+                  <Text style={styles.myRankCity}>{explorerCity}</Text>
 
-                  <View style={styles.myRankXPBadge}>
+                  <View style={styles.myRankXPRow}>
                     <Ionicons
-                      name="flash"
+                      name="sparkles"
                       size={12}
                       color={Colors.accentReward}
                     />
@@ -253,19 +251,19 @@ export default function CommunityScreen() {
 
               {!myRank && (
                 <Text style={styles.unrankedHint}>
-                  Complete a quest to register your standing on the city leaderboard.
+                  Complete a quest to appear on the city leaderboard.
                 </Text>
               )}
             </DineQuestCard>
 
             {/* ===================================================
-                C. TOP 3 PODIUM (Real Players Only)
+                C. TOP 3 EXPLORERS
             =================================================== */}
             {topThree.length > 0 ? (
               <View style={styles.podiumSection}>
                 <SectionHeader
-                  title="Sector Vanguard"
-                  subtitle="Top 3 ranked city explorers"
+                  title="Top Explorers"
+                  subtitle="This city's leading adventurers"
                 />
 
                 <View style={styles.podiumContainer}>
@@ -313,34 +311,30 @@ export default function CommunityScreen() {
             ) : null}
 
             {/* ===================================================
-                D. COMPLETE STANDINGS LIST (LeaderboardRow)
+                D. FULL LEADERBOARD (LeaderboardRow)
             =================================================== */}
             <View style={styles.standingsSection}>
               <SectionHeader
-                title="Active Standings"
-                subtitle="All verified explorers ranked by accumulated XP"
+                title="All Rankings"
+                subtitle="Every explorer in your city, by XP"
                 badge={players.length}
               />
 
               {players.length === 0 ? (
-                <DineQuestCard
-                  variant="default"
-                  padding="lg"
-                  style={styles.emptyCard}
-                >
+                <View style={styles.emptyState}>
                   <View style={styles.emptyIconRing}>
                     <Ionicons
                       name="trophy-outline"
-                      size={32}
+                      size={28}
                       color={Colors.textTertiary}
                     />
                   </View>
-                  <Text style={styles.emptyTitle}>NO EXPLORERS RANKED</Text>
+                  <Text style={styles.emptyTitle}>No explorers yet</Text>
                   <Text style={styles.emptySubtitle}>
-                    Be the first explorer to complete a mission in this sector
-                    and claim the #1 rank.
+                    Be the first to complete a quest in {explorerCity} and
+                    claim the top spot.
                   </Text>
-                </DineQuestCard>
+                </View>
               ) : (
                 <View style={styles.standingsList}>
                   {players.map((player) => (
@@ -359,7 +353,7 @@ export default function CommunityScreen() {
             </View>
 
             {/* ===================================================
-                E. COMPETITIVE MOTIVATION FOOTER
+                E. MOTIVATION FOOTER
             =================================================== */}
             <DineQuestCard
               variant="default"
@@ -380,8 +374,8 @@ export default function CommunityScreen() {
                     CLIMB THE LEADERBOARD
                   </Text>
                   <Text style={styles.motivationText}>
-                    New missions refresh continuously across city sectors.
-                    Complete high-difficulty quests to harvest bonus XP.
+                    Complete quests across your city to earn XP and rise in
+                    the rankings.
                   </Text>
                 </View>
               </View>
@@ -407,41 +401,28 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.huge + 60,
   },
 
-  /* ---------------------------------------------------
-     TOP HEADER
-  --------------------------------------------------- */
+  /* Top Header */
   header: {
     flexDirection: "row",
     alignItems: "flex-start",
     justifyContent: "space-between",
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.xl,
   },
   headerTitleCol: {
     flex: 1,
   },
-  headerPillRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    marginBottom: Spacing.xxs,
-  },
-  pulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.accentPrimary,
-  },
-  headerPillText: {
+  screenLabel: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.black,
     letterSpacing: Typography.letterSpacing.widest,
+    marginBottom: Spacing.xxs,
   },
   headerTitle: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h1,
     lineHeight: Typography.lineHeights.h1,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.snug,
     marginBottom: 2,
   },
@@ -463,9 +444,7 @@ const styles = StyleSheet.create({
     ...Elevation.card,
   },
 
-  /* ---------------------------------------------------
-     LOADING & ERROR STATES
-  --------------------------------------------------- */
+  /* Loading & Error States */
   loadingContainer: {
     paddingVertical: Spacing.huge,
     alignItems: "center",
@@ -474,9 +453,8 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     color: Colors.textSecondary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.medium,
   },
   errorCard: {
     alignItems: "center",
@@ -497,9 +475,9 @@ const styles = StyleSheet.create({
   errorTitle: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h4,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wider,
+    fontWeight: Typography.weights.bold,
     marginBottom: Spacing.xs,
+    textAlign: "center",
   },
   errorSubtitle: {
     color: Colors.textSecondary,
@@ -513,11 +491,16 @@ const styles = StyleSheet.create({
     minWidth: 200,
   },
 
-  /* ---------------------------------------------------
-     YOUR RANK CARD
-  --------------------------------------------------- */
+  /* Your Position Card */
   myRankCard: {
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.xl,
+  },
+  yourPositionLabel: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.widest,
+    marginBottom: Spacing.sm,
   },
   myRankHeaderRow: {
     flexDirection: "row",
@@ -528,18 +511,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingRight: Spacing.md,
   },
-  myRankBadgeLabel: {
-    color: Colors.textTertiary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.widest,
-    marginBottom: 2,
-  },
-  myRankBadgeNumber: {
+  myRankNumber: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.stat,
     lineHeight: Typography.lineHeights.stat,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.tight,
   },
   myRankDivider: {
@@ -552,37 +528,38 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
   },
-  myRankIdentityRow: {
+  myRankNameRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
     marginBottom: 2,
+    flexWrap: "wrap",
   },
   myRankName: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h4,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     flexShrink: 1,
   },
-  youIndicator: {
+  youTag: {
     backgroundColor: Colors.accentPrimary,
     paddingHorizontal: Spacing.xs,
     paddingVertical: 1,
     borderRadius: Radii.sm,
   },
-  youIndicatorText: {
+  youTagText: {
     color: Colors.textInverse,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wide,
   },
-  myRankSector: {
+  myRankCity: {
     color: Colors.textSecondary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.semiBold,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.medium,
     marginBottom: 4,
   },
-  myRankXPBadge: {
+  myRankXPRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
@@ -590,7 +567,7 @@ const styles = StyleSheet.create({
   myRankXPText: {
     color: Colors.accentReward,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
   },
   unrankedHint: {
     color: Colors.textTertiary,
@@ -599,9 +576,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
 
-  /* ---------------------------------------------------
-     TOP 3 PODIUM
-  --------------------------------------------------- */
+  /* Top 3 Podium */
   podiumSection: {
     marginBottom: Spacing.xl,
   },
@@ -624,24 +599,26 @@ const styles = StyleSheet.create({
     flex: 1,
   },
 
-  /* ---------------------------------------------------
-     STANDINGS LIST
-  --------------------------------------------------- */
+  /* Full Leaderboard */
   standingsSection: {
     marginBottom: Spacing.xl,
   },
   standingsList: {
     gap: Spacing.xxs,
   },
-  emptyCard: {
+  emptyState: {
     alignItems: "center",
-    justifyContent: "center",
     paddingVertical: Spacing.xl,
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    paddingHorizontal: Spacing.lg,
   },
   emptyIconRing: {
     width: 52,
     height: 52,
-    borderRadius: Radii.full,
+    borderRadius: 26,
     backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
@@ -652,9 +629,8 @@ const styles = StyleSheet.create({
   emptyTitle: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
-    marginBottom: 4,
+    fontWeight: Typography.weights.semiBold,
+    marginBottom: Spacing.xs,
   },
   emptySubtitle: {
     color: Colors.textTertiary,
@@ -664,9 +640,7 @@ const styles = StyleSheet.create({
     maxWidth: 280,
   },
 
-  /* ---------------------------------------------------
-     COMPETITIVE MOTIVATION CARD
-  --------------------------------------------------- */
+  /* Motivation Footer */
   motivationCard: {
     marginBottom: Spacing.md,
   },
@@ -691,7 +665,7 @@ const styles = StyleSheet.create({
   motivationTitle: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wider,
     marginBottom: 2,
   },

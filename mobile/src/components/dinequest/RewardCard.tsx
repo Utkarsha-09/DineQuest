@@ -44,13 +44,13 @@ export const RewardCard: React.FC<RewardCardProps> = ({
         <Ionicons
           name={isAlreadyClaimed ? 'information-circle' : 'checkmark'}
           size={36}
-          color={isAlreadyClaimed ? Colors.textTertiary : Colors.accentPrimary}
+          color={isAlreadyClaimed ? Colors.textTertiary : Colors.accentReward}
         />
       </View>
 
       {/* Label */}
       <Text style={styles.rewardLabel}>
-        {isAlreadyClaimed ? 'XP ALREADY CLAIMED' : 'EXPERIENCE HARVESTED'}
+        {isAlreadyClaimed ? 'XP ALREADY CLAIMED' : 'EXPERIENCE EARNED'}
       </Text>
 
       {/* XP Readout */}
@@ -61,7 +61,7 @@ export const RewardCard: React.FC<RewardCardProps> = ({
       {/* Level or Total XP subtext */}
       <Text style={styles.subMessage}>
         {isAlreadyClaimed
-          ? 'You have already harvested rewards for this mission.'
+          ? 'You have already earned rewards for this quest.'
           : level
           ? `Level ${level} Explorer • Keep exploring your city!`
           : totalXP
@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     backgroundColor: Colors.surfaceCard,
-    borderRadius: Radii.xl,
+    borderRadius: Radii.lg,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     padding: Spacing.xl,
@@ -111,9 +111,9 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: Radii.full,
-    backgroundColor: 'rgba(212, 255, 0, 0.12)',
+    backgroundColor: 'rgba(245, 185, 66, 0.12)',
     borderWidth: Borders.medium,
-    borderColor: Colors.accentPrimary,
+    borderColor: Colors.accentReward,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.md,
@@ -127,8 +127,8 @@ const styles = StyleSheet.create({
   },
   xpText: {
     color: Colors.accentReward,
-    fontSize: 42,
-    lineHeight: 48,
+    fontSize: 40,
+    lineHeight: 46,
     fontWeight: Typography.weights.black,
     letterSpacing: Typography.letterSpacing.tight,
     marginBottom: Spacing.xs,
@@ -150,9 +150,9 @@ const styles = StyleSheet.create({
     marginTop: Spacing.lg,
     padding: Spacing.md,
     backgroundColor: Colors.surfaceElevated,
-    borderRadius: Radii.lg,
+    borderRadius: Radii.md,
     borderWidth: Borders.hairline,
-    borderColor: 'rgba(255, 184, 0, 0.35)',
+    borderColor: 'rgba(245, 185, 66, 0.35)',
     ...Elevation.glowAmber,
   },
   badgeTopRow: {

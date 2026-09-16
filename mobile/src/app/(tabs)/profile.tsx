@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -25,7 +26,6 @@ import {
   DineQuestButton,
   DineQuestCard,
   LevelBadge,
-  QuestMeta,
   SectionHeader,
   XPProgress,
 } from "../../components/dinequest";
@@ -116,7 +116,7 @@ export default function ProfileScreen() {
   const badges = Array.isArray(user?.badges) ? user.badges : [];
 
   const explorerName = user?.name || "Explorer";
-  const explorerCity = user?.city || "Active Sector";
+  const explorerCity = user?.city || "Your City";
   const globalRank = user?.ranking?.global;
   const cityRank = user?.ranking?.city;
 
@@ -124,14 +124,15 @@ export default function ProfileScreen() {
   const xpToNextLevel = 500 - xpInCurrentLevel;
   const recentHistory = history.slice(0, 5);
 
-  // Compute initials for callsign avatar
-  const initials = explorerName
-    .split(" ")
-    .map((part) => part[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("")
-    .toUpperCase() || "EX";
+  // Compute initials for avatar
+  const initials =
+    explorerName
+      .split(" ")
+      .map((part) => part[0])
+      .filter(Boolean)
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() || "EX";
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -141,14 +142,11 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* ===================================================
-            A. TOP DOSSIER HEADER
+            A. TOP HEADER — YOUR JOURNEY
         =================================================== */}
         <View style={styles.topHeader}>
           <View style={styles.headerTitleCol}>
-            <View style={styles.dossierTagRow}>
-              <View style={styles.dossierPulseDot} />
-              <Text style={styles.dossierTagText}>EXPLORER DOSSIER</Text>
-            </View>
+            <Text style={styles.screenLabel}>YOUR JOURNEY</Text>
             <Text style={styles.headerName} numberOfLines={1}>
               {explorerName}
             </Text>
@@ -156,17 +154,15 @@ export default function ProfileScreen() {
               <Ionicons
                 name="location-sharp"
                 size={12}
-                color={Colors.accentPrimary}
+                color={Colors.textSecondary}
               />
-              <Text style={styles.locationText}>
-                {explorerCity.toUpperCase()}
-              </Text>
+              <Text style={styles.locationText}>{explorerCity}</Text>
             </View>
           </View>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Open settings and account"
+            accessibilityLabel="Open settings"
             onPress={() => router.push("/settings")}
             style={({ pressed }) => [
               styles.settingsBtn,
@@ -174,8 +170,8 @@ export default function ProfileScreen() {
             ]}
           >
             <Ionicons
-              name="settings-sharp"
-              size={18}
+              name="settings-outline"
+              size={20}
               color={Colors.textPrimary}
             />
           </Pressable>
@@ -184,45 +180,36 @@ export default function ProfileScreen() {
         {loading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={Colors.accentPrimary} />
-            <Text style={styles.loadingText}>SYNCHRONIZING DOSSIER...</Text>
+            <Text style={styles.loadingText}>Loading your profile...</Text>
           </View>
         ) : (
           <>
             {/* ===================================================
-                B. DOSSIER HERO / IDENTITY CARD
+                B. IDENTITY CARD
             =================================================== */}
-            <DineQuestCard
-              variant="default"
-              padding="lg"
-              style={styles.identityCard}
-            >
+            <View style={styles.identityCard}>
+              {/* Avatar + Name + Level */}
               <View style={styles.identityTopRow}>
-                {/* Monogram Avatar */}
                 <View style={styles.avatarRing}>
                   <Text style={styles.avatarInitials}>{initials}</Text>
                 </View>
 
-                {/* Explorer Callout */}
                 <View style={styles.identityTextCol}>
-                  <View style={styles.callsignTag}>
-                    <Text style={styles.callsignText}>
-                      AGENT ID: #{user?.id ? user.id.slice(-6).toUpperCase() : "ONLINE"}
-                    </Text>
-                  </View>
                   <Text style={styles.identityName} numberOfLines={1}>
                     {explorerName}
                   </Text>
-                  <View style={styles.badgeRow}>
+                  <Text style={styles.identityCity}>{explorerCity}</Text>
+                  <View style={styles.identityBadgeRow}>
                     <LevelBadge level={level} size="sm" />
                     {cityRank ? (
-                      <View style={styles.cityRankPill}>
+                      <View style={styles.rankPill}>
                         <Ionicons
                           name="ribbon"
-                          size={11}
+                          size={10}
                           color={Colors.accentReward}
                         />
-                        <Text style={styles.cityRankText}>
-                          #{cityRank} IN {explorerCity.toUpperCase()}
+                        <Text style={styles.rankPillText}>
+                          #{cityRank} in {explorerCity}
                         </Text>
                       </View>
                     ) : null}
@@ -230,16 +217,16 @@ export default function ProfileScreen() {
                 </View>
               </View>
 
-              <View style={styles.cardDivider} />
+              <View style={styles.divider} />
 
-              {/* XP Progression Bar */}
+              {/* Level Progression */}
               <View style={styles.progressionBlock}>
                 <View style={styles.progressionLabels}>
-                  <Text style={styles.progressionCategory}>
-                    LEVEL PROGRESSION
+                  <Text style={styles.progressionLabel}>
+                    LEVEL {level} EXPLORER
                   </Text>
                   <Text style={styles.progressionToNext}>
-                    {xpToNextLevel} XP TO LEVEL {level + 1}
+                    {xpToNextLevel} XP to Level {level + 1}
                   </Text>
                 </View>
 
@@ -250,6 +237,7 @@ export default function ProfileScreen() {
                   color="lime"
                   showLabels={false}
                   height={8}
+                  style={styles.xpBar}
                 />
 
                 <View style={styles.xpFooterRow}>
@@ -257,59 +245,49 @@ export default function ProfileScreen() {
                     {xpInCurrentLevel} / 500 XP
                   </Text>
                   <Text style={styles.xpFooterTotal}>
-                    TOTAL: {totalXP.toLocaleString()} XP
+                    Total: {totalXP.toLocaleString()} XP
                   </Text>
                 </View>
-              </View>
-            </DineQuestCard>
-
-            {/* ===================================================
-                C. TACTICAL TELEMETRY GRID (4 METRICS)
-            =================================================== */}
-            <View style={styles.metricsGrid}>
-              {/* Metric 1: Adventure Score */}
-              <View style={styles.metricCell}>
-                <Text style={styles.metricLabel}>ADV. SCORE</Text>
-                <Text style={[styles.metricValue, styles.valueLime]}>
-                  {adventureScore}
-                </Text>
-                <Text style={styles.metricSub}>RATING</Text>
-              </View>
-
-              <View style={styles.gridDivider} />
-
-              {/* Metric 2: Completed Quests */}
-              <View style={styles.metricCell}>
-                <Text style={styles.metricLabel}>MISSIONS</Text>
-                <Text style={styles.metricValue}>{completedQuests}</Text>
-                <Text style={styles.metricSub}>VERIFIED</Text>
-              </View>
-
-              <View style={styles.gridDivider} />
-
-              {/* Metric 3: Daily Streak */}
-              <View style={styles.metricCell}>
-                <Text style={styles.metricLabel}>STREAK</Text>
-                <Text style={[styles.metricValue, styles.valueAmber]}>
-                  {currentStreak}D
-                </Text>
-                <Text style={styles.metricSub}>CONSECUTIVE</Text>
-              </View>
-
-              <View style={styles.gridDivider} />
-
-              {/* Metric 4: Global Rank */}
-              <View style={styles.metricCell}>
-                <Text style={styles.metricLabel}>RANK</Text>
-                <Text style={styles.metricValue}>
-                  {globalRank ? `#${globalRank}` : "—"}
-                </Text>
-                <Text style={styles.metricSub}>GLOBAL</Text>
               </View>
             </View>
 
             {/* ===================================================
-                D. EXPLORER STREAK CARD
+                C. JOURNEY STATS (4 METRICS)
+            =================================================== */}
+            <View style={styles.statsGrid}>
+              <View style={styles.statCell}>
+                <Text style={styles.statValue}>{adventureScore}</Text>
+                <Text style={styles.statLabel}>Adventure Score</Text>
+              </View>
+
+              <View style={styles.statDivider} />
+
+              <View style={styles.statCell}>
+                <Text style={styles.statValue}>{completedQuests}</Text>
+                <Text style={styles.statLabel}>Quests</Text>
+              </View>
+
+              <View style={styles.statDivider} />
+
+              <View style={styles.statCell}>
+                <Text style={[styles.statValue, styles.statValueGold]}>
+                  {currentStreak}
+                </Text>
+                <Text style={styles.statLabel}>Day Streak</Text>
+              </View>
+
+              <View style={styles.statDivider} />
+
+              <View style={styles.statCell}>
+                <Text style={styles.statValue}>
+                  {globalRank ? `#${globalRank}` : "—"}
+                </Text>
+                <Text style={styles.statLabel}>Global Rank</Text>
+              </View>
+            </View>
+
+            {/* ===================================================
+                D. DAILY STREAK (Client-Side)
             =================================================== */}
             <DineQuestCard
               variant="default"
@@ -323,56 +301,58 @@ export default function ProfileScreen() {
 
                 <View style={styles.streakInfo}>
                   <View style={styles.streakHeaderRow}>
-                    <Text style={styles.streakTitle}>DAILY STREAK TELEMETRY</Text>
-                    <View style={styles.streakActiveTag}>
-                      <Text style={styles.streakActiveText}>ACTIVE</Text>
-                    </View>
+                    <Text style={styles.streakTitle}>
+                      DAILY EXPLORER STREAK
+                    </Text>
+                    {currentStreak > 0 && (
+                      <View style={styles.streakActiveTag}>
+                        <Text style={styles.streakActiveText}>ACTIVE</Text>
+                      </View>
+                    )}
                   </View>
 
                   <Text style={styles.streakCountText}>
-                    {currentStreak} {currentStreak === 1 ? "DAY" : "DAYS"} CURRENT
-                    {"  •  "}
-                    {bestStreak} {bestStreak === 1 ? "DAY" : "DAYS"} BEST
+                    {currentStreak}{" "}
+                    {currentStreak === 1 ? "Day" : "Days"} current
+                    {"  ·  "}
+                    {bestStreak}{" "}
+                    {bestStreak === 1 ? "Day" : "Days"} best
                   </Text>
 
                   <Text style={styles.streakMotivation}>
                     {currentStreak >= 3
-                      ? "Unstoppable explorer momentum! City sectors active."
-                      : "Complete urban quests daily to expand your exploration streak."}
+                      ? "Great momentum! Keep exploring your city."
+                      : "Complete quests daily to grow your streak."}
                   </Text>
                 </View>
               </View>
             </DineQuestCard>
 
             {/* ===================================================
-                E. BADGES & ACCOLADES (Authoritative Only)
+                E. YOUR COLLECTION (Real Badges Only)
             =================================================== */}
             <View style={styles.sectionBlock}>
               <SectionHeader
-                title="Mission Accolades"
-                subtitle="Authoritative badges unlocked on urban missions"
+                title="Your Collection"
+                subtitle="Badges earned on your journey"
                 badge={badges.length}
               />
 
               {badges.length === 0 ? (
-                <DineQuestCard
-                  variant="default"
-                  padding="lg"
-                  style={styles.emptyCard}
-                >
+                <View style={styles.emptyState}>
                   <View style={styles.emptyIconCircle}>
                     <Ionicons
                       name="ribbon-outline"
-                      size={28}
+                      size={26}
                       color={Colors.textTertiary}
                     />
                   </View>
-                  <Text style={styles.emptyTitle}>NO ACCOLADES YET</Text>
+                  <Text style={styles.emptyTitle}>No badges yet</Text>
                   <Text style={styles.emptyDescription}>
-                    Complete tactical missions around your city to earn and
-                    unlock official DineQuest badges.
+                    Complete quests around your city to earn exclusive
+                    DineQuest badges.
                   </Text>
-                </DineQuestCard>
+                </View>
               ) : (
                 <View style={styles.badgeList}>
                   {badges.map((badge, index) => (
@@ -394,95 +374,86 @@ export default function ProfileScreen() {
             </View>
 
             {/* ===================================================
-                F. MISSION HISTORY (Preserved Storage)
+                F. QUEST HISTORY — Travel Journal
             =================================================== */}
             <View style={styles.sectionBlock}>
               <SectionHeader
-                title="Mission History"
-                subtitle="Recent completed operations and XP yield"
+                title="Quest History"
+                subtitle="Your recent adventures"
                 badge={history.length}
               />
 
               {recentHistory.length === 0 ? (
-                <DineQuestCard
-                  variant="default"
-                  padding="lg"
-                  style={styles.emptyCard}
-                >
+                <View style={styles.emptyState}>
                   <View style={styles.emptyIconCircle}>
                     <Ionicons
                       name="map-outline"
-                      size={28}
+                      size={26}
                       color={Colors.textTertiary}
                     />
                   </View>
-                  <Text style={styles.emptyTitle}>NO MISSIONS LOGGED</Text>
+                  <Text style={styles.emptyTitle}>No quests yet</Text>
                   <Text style={styles.emptyDescription}>
-                    Your completed missions will appear here with timestamps
-                    and harvested XP telemetry.
+                    Your completed quests will appear here as a travel
+                    journal of your city adventures.
                   </Text>
-                </DineQuestCard>
+                </View>
               ) : (
                 <View style={styles.historyList}>
                   {recentHistory.map((item, index) => (
-                    <DineQuestCard
+                    <View
                       key={`${item.id}-${index}`}
-                      variant="default"
-                      padding="md"
-                      style={styles.historyCard}
+                      style={styles.historyItem}
                     >
-                      <View style={styles.historyRow}>
-                        <View style={styles.historyIconBox}>
-                          <Text style={styles.historyIconEmoji}>
-                            {item.icon || "🗺️"}
-                          </Text>
-                        </View>
-
-                        <View style={styles.historyDetailsCol}>
-                          <Text style={styles.historyCategory}>
-                            {item.category.toUpperCase()}
-                          </Text>
-                          <Text style={styles.historyTitle} numberOfLines={1}>
-                            {item.title}
-                          </Text>
-                          <View style={styles.historyVerifiedRow}>
-                            <Ionicons
-                              name="checkmark-circle"
-                              size={12}
-                              color={Colors.accentSuccess}
-                            />
-                            <Text style={styles.historyVerifiedText}>
-                              Verified •{" "}
-                              {item.completedAt
-                                ? new Date(item.completedAt).toLocaleDateString()
-                                : "Completed"}
-                            </Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.historyXPBadge}>
-                          <Ionicons
-                            name="flash"
-                            size={12}
-                            color={Colors.accentReward}
-                          />
-                          <Text style={styles.historyXPText}>
-                            +{item.xp} XP
-                          </Text>
-                        </View>
+                      <View style={styles.historyIconBox}>
+                        <Text style={styles.historyIconEmoji}>
+                          {item.icon || "🗺️"}
+                        </Text>
                       </View>
-                    </DineQuestCard>
+
+                      <View style={styles.historyDetailsCol}>
+                        <Text style={styles.historyCategory}>
+                          {item.category} · Completed
+                        </Text>
+                        <Text style={styles.historyTitle} numberOfLines={1}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.historyDate}>
+                          {item.completedAt
+                            ? new Date(item.completedAt).toLocaleDateString(
+                                "en-US",
+                                {
+                                  day: "numeric",
+                                  month: "short",
+                                  year: "numeric",
+                                }
+                              )
+                            : "Completed"}
+                        </Text>
+                      </View>
+
+                      <View style={styles.historyXPBadge}>
+                        <Ionicons
+                          name="sparkles"
+                          size={11}
+                          color={Colors.accentReward}
+                        />
+                        <Text style={styles.historyXPText}>
+                          +{item.xp} XP
+                        </Text>
+                      </View>
+                    </View>
                   ))}
                 </View>
               )}
             </View>
 
             {/* ===================================================
-                G. QUICK SETTINGS & EXPLORATION LINKS
+                G. FOOTER ACTIONS
             =================================================== */}
             <View style={styles.footerActions}>
               <DineQuestButton
-                label="ACCOUNT & PROFILE SETTINGS"
+                label="ACCOUNT & SETTINGS"
                 variant="secondary"
                 size="md"
                 icon="settings-outline"
@@ -490,17 +461,15 @@ export default function ProfileScreen() {
                 style={styles.footerActionBtn}
               />
 
-              <DineQuestButton
-                label="CONTINUE EXPLORING SECTORS →"
-                variant="ghost"
-                size="sm"
+              <TouchableOpacity
+                style={styles.exploreLink}
+                activeOpacity={0.7}
                 onPress={() => router.push("/(tabs)/explore")}
-                style={styles.footerActionBtn}
-              />
-
-              <Text style={styles.telemetryFootnote}>
-                Explorer state authoritative • Synchronized with DineQuest network
-              </Text>
+              >
+                <Text style={styles.exploreLinkText}>
+                  Continue Exploring →
+                </Text>
+              </TouchableOpacity>
             </View>
           </>
         )}
@@ -523,59 +492,46 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.huge + 60,
   },
 
-  /* ---------------------------------------------------
-     TOP HEADER
-  --------------------------------------------------- */
+  /* Top Header */
   topHeader: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.xl,
   },
   headerTitleCol: {
     flex: 1,
   },
-  dossierTagRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    marginBottom: Spacing.xxs,
-  },
-  dossierPulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.accentPrimary,
-  },
-  dossierTagText: {
+  screenLabel: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.black,
     letterSpacing: Typography.letterSpacing.widest,
+    marginBottom: Spacing.xxs,
   },
   headerName: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.h2,
-    fontWeight: Typography.weights.black,
+    fontSize: Typography.sizes.h1,
+    lineHeight: Typography.lineHeights.h1,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.snug,
     marginBottom: 2,
   },
   locationRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 3,
   },
   locationText: {
     color: Colors.textSecondary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.medium,
   },
   settingsBtn: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: Radii.md,
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     alignItems: "center",
@@ -583,13 +539,10 @@ const styles = StyleSheet.create({
     marginLeft: Spacing.md,
   },
   pressed: {
-    opacity: 0.8,
-    transform: [{ scale: 0.97 }],
+    opacity: 0.65,
   },
 
-  /* ---------------------------------------------------
-     LOADING STATE
-  --------------------------------------------------- */
+  /* Loading */
   loadingContainer: {
     paddingVertical: Spacing.huge,
     alignItems: "center",
@@ -598,97 +551,94 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     color: Colors.textSecondary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.medium,
   },
 
-  /* ---------------------------------------------------
-     IDENTITY CARD
-  --------------------------------------------------- */
+  /* Identity Card */
   identityCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.xl,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.xl,
     marginBottom: Spacing.md,
+    ...Elevation.card,
   },
   identityTopRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.md,
+    gap: Spacing.lg,
+    marginBottom: Spacing.lg,
   },
   avatarRing: {
-    width: 58,
-    height: 58,
-    borderRadius: Radii.full,
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: Borders.medium,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: Colors.accentPrimaryMuted,
+    borderWidth: 2,
     borderColor: Colors.accentPrimary,
     alignItems: "center",
     justifyContent: "center",
-    ...Elevation.card,
   },
   avatarInitials: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.h3,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wide,
   },
   identityTextCol: {
     flex: 1,
   },
-  callsignTag: {
-    marginBottom: 2,
-  },
-  callsignText: {
-    color: Colors.textTertiary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
-    fontFamily: "monospace",
-  },
   identityName: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h3,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginBottom: 2,
+  },
+  identityCity: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.medium,
     marginBottom: Spacing.xs,
   },
-  badgeRow: {
+  identityBadgeRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.xs,
+    gap: Spacing.sm,
     flexWrap: "wrap",
   },
-  cityRankPill: {
+  rankPill: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 3,
     backgroundColor: Colors.accentRewardMuted,
     paddingHorizontal: Spacing.xs,
     paddingVertical: 2,
-    borderRadius: Radii.sm,
-    gap: 3,
+    borderRadius: Radii.full,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderReward,
   },
-  cityRankText: {
+  rankPillText: {
     color: Colors.accentReward,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wider,
+    fontWeight: Typography.weights.bold,
   },
-  cardDivider: {
+  divider: {
     height: 1,
     backgroundColor: Colors.borderSubtle,
-    marginVertical: Spacing.md,
+    marginBottom: Spacing.lg,
   },
-
-  /* PROGRESSION BLOCK */
-  progressionBlock: {
-    width: "100%",
-  },
+  progressionBlock: {},
   progressionLabels: {
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: Spacing.xs,
+    alignItems: "center",
+    marginBottom: Spacing.sm,
   },
-  progressionCategory: {
-    color: Colors.textSecondary,
+  progressionLabel: {
+    color: Colors.textPrimary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wider,
@@ -696,81 +646,70 @@ const styles = StyleSheet.create({
   progressionToNext: {
     color: Colors.textTertiary,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.semiBold,
+  },
+  xpBar: {
+    marginBottom: Spacing.xs,
   },
   xpFooterRow: {
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
+    alignItems: "center",
     marginTop: Spacing.xs,
   },
   xpFooterCurrent: {
     color: Colors.accentPrimary,
-    fontSize: Typography.sizes.meta,
+    fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
   },
   xpFooterTotal: {
-    color: Colors.textSecondary,
-    fontSize: Typography.sizes.meta,
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.medium,
   },
 
-  /* ---------------------------------------------------
-     METRICS GRID
-  --------------------------------------------------- */
-  metricsGrid: {
+  /* Journey Stats Grid */
+  statsGrid: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: Colors.surfaceCard,
     borderRadius: Radii.lg,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
-    paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.xs,
+    paddingVertical: Spacing.lg,
+    paddingHorizontal: Spacing.md,
     marginBottom: Spacing.md,
     ...Elevation.card,
   },
-  metricCell: {
+  statCell: {
     flex: 1,
     alignItems: "center",
   },
-  metricLabel: {
-    color: Colors.textTertiary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
-    marginBottom: 4,
-  },
-  metricValue: {
+  statValue: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.h4,
-    fontWeight: Typography.weights.black,
+    fontSize: Typography.sizes.statSm,
+    lineHeight: Typography.lineHeights.statSm,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.tight,
     marginBottom: 2,
   },
-  valueLime: {
-    color: Colors.accentPrimary,
-  },
-  valueAmber: {
+  statValueGold: {
     color: Colors.accentReward,
   },
-  metricSub: {
+  statLabel: {
     color: Colors.textTertiary,
-    fontSize: 8,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.medium,
+    textAlign: "center",
   },
-  gridDivider: {
+  statDivider: {
     width: 1,
-    height: 28,
+    height: 30,
     backgroundColor: Colors.borderSubtle,
   },
 
-  /* ---------------------------------------------------
-     STREAK CARD
-  --------------------------------------------------- */
+  /* Streak Card */
   streakCard: {
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.xl,
   },
   streakCardInner: {
     flexDirection: "row",
@@ -778,12 +717,12 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   streakIconBox: {
-    width: 44,
-    height: 44,
+    width: 46,
+    height: 46,
     borderRadius: Radii.md,
     backgroundColor: Colors.accentRewardMuted,
     borderWidth: Borders.hairline,
-    borderColor: "rgba(255, 184, 0, 0.3)",
+    borderColor: Colors.borderReward,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -814,12 +753,13 @@ const styles = StyleSheet.create({
   streakActiveText: {
     color: Colors.accentReward,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
   },
   streakCountText: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.body,
-    fontWeight: Typography.weights.black,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.semiBold,
     marginBottom: 2,
   },
   streakMotivation: {
@@ -828,40 +768,37 @@ const styles = StyleSheet.create({
     lineHeight: Typography.lineHeights.meta,
   },
 
-  /* ---------------------------------------------------
-     SECTIONS: BADGES & HISTORY
-  --------------------------------------------------- */
+  /* Section Block */
   sectionBlock: {
     marginBottom: Spacing.xl,
   },
-  badgeList: {
-    gap: Spacing.sm,
-  },
-  badgeItem: {
-    width: "100%",
-  },
-  emptyCard: {
+
+  /* Empty State */
+  emptyState: {
     alignItems: "center",
-    justifyContent: "center",
     paddingVertical: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
   },
   emptyIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: Radii.full,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.md,
   },
   emptyTitle: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
-    marginBottom: 4,
+    fontWeight: Typography.weights.semiBold,
+    marginBottom: Spacing.xs,
   },
   emptyDescription: {
     color: Colors.textTertiary,
@@ -870,16 +807,29 @@ const styles = StyleSheet.create({
     textAlign: "center",
     maxWidth: 280,
   },
-  historyList: {
-    gap: Spacing.xs,
+
+  /* Badges */
+  badgeList: {
+    gap: Spacing.sm,
   },
-  historyCard: {
+  badgeItem: {
     width: "100%",
   },
-  historyRow: {
+
+  /* Quest History */
+  historyList: {
+    gap: Spacing.sm,
+  },
+  historyItem: {
     flexDirection: "row",
     alignItems: "center",
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.md,
     gap: Spacing.md,
+    ...Elevation.card,
   },
   historyIconBox: {
     width: 42,
@@ -898,59 +848,52 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   historyCategory: {
-    color: Colors.accentPrimary,
+    color: Colors.textTertiary,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wider,
-    marginBottom: 2,
+    fontWeight: Typography.weights.medium,
+    marginBottom: 1,
   },
   historyTitle: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.bold,
-    marginBottom: 2,
+    fontWeight: Typography.weights.semiBold,
+    marginBottom: 1,
   },
-  historyVerifiedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-  },
-  historyVerifiedText: {
+  historyDate: {
     color: Colors.textTertiary,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.medium,
   },
   historyXPBadge: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 3,
     backgroundColor: Colors.accentRewardMuted,
     paddingHorizontal: Spacing.xs,
     paddingVertical: 3,
-    borderRadius: Radii.sm,
-    gap: 2,
+    borderRadius: Radii.full,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderReward,
   },
   historyXPText: {
     color: Colors.accentReward,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
   },
 
-  /* ---------------------------------------------------
-     FOOTER ACTIONS
-  --------------------------------------------------- */
+  /* Footer */
   footerActions: {
     alignItems: "center",
-    paddingTop: Spacing.xs,
-    gap: Spacing.sm,
+    gap: Spacing.md,
   },
   footerActionBtn: {
     width: "100%",
   },
-  telemetryFootnote: {
-    color: Colors.textTertiary,
-    fontSize: Typography.sizes.micro,
+  exploreLink: {
+    paddingVertical: Spacing.sm,
+  },
+  exploreLinkText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.medium,
-    textAlign: "center",
-    marginTop: Spacing.xs,
   },
 });

@@ -24,7 +24,7 @@ import {
   Spacing,
   Typography,
 } from "../constants/tokens";
-import { DineQuestButton, DineQuestCard } from "../components/dinequest";
+import { DineQuestButton } from "../components/dinequest";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -47,7 +47,7 @@ export default function LoginScreen() {
     if (!cleanEmail || !password) {
       Alert.alert(
         "Missing Credentials",
-        "Please enter your email and password to proceed."
+        "Please enter your email and password to continue."
       );
       return;
     }
@@ -92,7 +92,7 @@ export default function LoginScreen() {
       console.error("Explorer login error:", error);
 
       Alert.alert(
-        "Authentication Failed",
+        "Sign In Failed",
         error instanceof Error ? error.message : "Unable to log in."
       );
     } finally {
@@ -112,37 +112,24 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* ===================================================
-              A. BRAND IDENTITY HERO
+              A. BRAND HERO
           =================================================== */}
           <View style={styles.brandHero}>
-            <View style={styles.brandBadgeRow}>
-              <View style={styles.pulseDot} />
-              <Text style={styles.brandBadgeText}>EXPLORER AUTHENTICATION</Text>
-            </View>
-
-            <Text style={styles.logoTitle}>DINEQUEST</Text>
-
-            <Text style={styles.mottoText}>
-              YOUR CITY. YOUR PLAYGROUND.
-            </Text>
-
-            <Text style={styles.heroDescription}>
-              Sign in to resume active operations, record mission telemetry, and
-              advance on city leaderboards.
-            </Text>
+            {/* Logo / wordmark */}
+            <Text style={styles.logoTitle}>DineQuest</Text>
+            <Text style={styles.tagline}>Explore. Dine. Discover. Level Up.</Text>
           </View>
 
           {/* ===================================================
-              B. AUTHENTICATION CREDENTIALS FORM
+              B. SIGN IN FORM
           =================================================== */}
-          <DineQuestCard
-            variant="default"
-            padding="lg"
-            style={styles.formCard}
-          >
+          <View style={styles.formCard}>
+            <Text style={styles.formHeading}>Welcome back</Text>
+            <Text style={styles.formSubheading}>Sign in to continue your adventure</Text>
+
             {/* Email Field */}
             <View style={styles.inputGroup}>
-              <Text style={styles.fieldLabel}>EMAIL OR CALLSIGN</Text>
+              <Text style={styles.fieldLabel}>EMAIL</Text>
               <View
                 style={[
                   styles.inputContainer,
@@ -168,13 +155,14 @@ export default function LoginScreen() {
                   autoCorrect={false}
                   editable={!loading}
                   returnKeyType="next"
+                  accessibilityLabel="Email address"
                 />
               </View>
             </View>
 
             {/* Password Field */}
             <View style={styles.inputGroup}>
-              <Text style={styles.fieldLabel}>ACCESS KEY (PASSWORD)</Text>
+              <Text style={styles.fieldLabel}>PASSWORD</Text>
               <View
                 style={[
                   styles.inputContainer,
@@ -182,14 +170,14 @@ export default function LoginScreen() {
                 ]}
               >
                 <Ionicons
-                  name="key-outline"
+                  name="lock-closed-outline"
                   size={18}
                   color={passwordFocused ? Colors.accentPrimary : Colors.textTertiary}
                   style={styles.inputIcon}
                 />
                 <TextInput
                   style={styles.inputField}
-                  placeholder="Enter your access key"
+                  placeholder="Enter your password"
                   placeholderTextColor={Colors.textTertiary}
                   value={password}
                   onChangeText={setPassword}
@@ -201,6 +189,7 @@ export default function LoginScreen() {
                   editable={!loading}
                   returnKeyType="done"
                   onSubmitEditing={handleLogin}
+                  accessibilityLabel="Password"
                 />
                 <TouchableOpacity
                   onPress={() => setShowPassword((prev) => !prev)}
@@ -217,46 +206,31 @@ export default function LoginScreen() {
               </View>
             </View>
 
-            {/* Primary Action Button */}
+            {/* Primary CTA */}
             <DineQuestButton
-              label={loading ? "AUTHENTICATING..." : "ENTER DINEQUEST →"}
+              label={loading ? "Signing in..." : "ENTER DINEQUEST →"}
               variant="primary"
               size="lg"
-              icon="log-in"
               loading={loading}
               onPress={handleLogin}
               style={styles.loginBtn}
             />
-          </DineQuestCard>
+          </View>
 
           {/* ===================================================
               C. CREATE ACCOUNT LINK
           =================================================== */}
-          <View style={styles.registerPromptRow}>
-            <Text style={styles.registerPromptText}>
-              New explorer to the city?
-            </Text>
+          <View style={styles.registerRow}>
+            <Text style={styles.registerPrompt}>New to DineQuest?</Text>
             <TouchableOpacity
               onPress={() => router.push("/register")}
               disabled={loading}
               style={styles.registerTouch}
               accessibilityRole="button"
-              accessibilityLabel="Create explorer account"
+              accessibilityLabel="Create an account"
             >
-              <Text style={styles.registerLinkText}>CREATE ACCOUNT →</Text>
+              <Text style={styles.registerLink}>Create account →</Text>
             </TouchableOpacity>
-          </View>
-
-          {/* Security Protocol Footnote */}
-          <View style={styles.securityFootnote}>
-            <Ionicons
-              name="shield-checkmark-outline"
-              size={14}
-              color={Colors.textTertiary}
-            />
-            <Text style={styles.securityFootnoteText}>
-              DineQuest Authoritative Network • Secure Explorer Protocol
-            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -279,66 +253,46 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xxl,
   },
 
-  /* ---------------------------------------------------
-     BRAND HERO
-  --------------------------------------------------- */
+  /* Brand Hero */
   brandHero: {
     alignItems: "center",
-    marginBottom: Spacing.xl,
-  },
-  brandBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surfaceInteractive,
-    borderRadius: Radii.full,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderSubtle,
-    gap: Spacing.xs,
-    marginBottom: Spacing.md,
-  },
-  pulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.accentPrimary,
-  },
-  brandBadgeText: {
-    color: Colors.accentPrimary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.widest,
+    marginBottom: Spacing.xxl,
   },
   logoTitle: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.display,
-    lineHeight: Typography.lineHeights.display,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontSize: 38,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: -0.5,
     textAlign: "center",
-    marginBottom: Spacing.xxs,
+    marginBottom: Spacing.xs,
   },
-  mottoText: {
-    color: Colors.accentPrimary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.widest,
-    textAlign: "center",
-    marginBottom: Spacing.md,
-  },
-  heroDescription: {
+  tagline: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
-    lineHeight: Typography.lineHeights.bodySm,
+    letterSpacing: Typography.letterSpacing.wide,
     textAlign: "center",
-    maxWidth: 320,
   },
 
-  /* ---------------------------------------------------
-     FORM CARD
-  --------------------------------------------------- */
+  /* Form Card */
   formCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.xl,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.xl,
+    marginBottom: Spacing.xl,
+    ...Elevation.card,
+  },
+  formHeading: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h2,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginBottom: Spacing.xxs,
+  },
+  formSubheading: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
     marginBottom: Spacing.xl,
   },
   inputGroup: {
@@ -382,39 +336,23 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
   },
 
-  /* ---------------------------------------------------
-     FOOTER LINKS & FOOTNOTE
-  --------------------------------------------------- */
-  registerPromptRow: {
+  /* Register Link */
+  registerRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: Spacing.xs,
-    marginBottom: Spacing.xl,
   },
-  registerPromptText: {
+  registerPrompt: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
   },
   registerTouch: {
     paddingVertical: Spacing.xxs,
   },
-  registerLinkText: {
+  registerLink: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wide,
-  },
-  securityFootnote: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: Spacing.xs,
-  },
-  securityFootnoteText: {
-    color: Colors.textTertiary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.medium,
-    textAlign: "center",
+    fontWeight: Typography.weights.semiBold,
   },
 });

@@ -19,11 +19,6 @@ import {
   Spacing,
   Typography,
 } from "../constants/tokens";
-import {
-  DineQuestButton,
-  DineQuestCard,
-  SectionHeader,
-} from "../components/dinequest";
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -50,140 +45,80 @@ export default function SettingsScreen() {
             size={20}
             color={Colors.textPrimary}
           />
-          <Text style={styles.backButtonText}>RETURN</Text>
+          <Text style={styles.backButtonText}>Back</Text>
         </TouchableOpacity>
 
         <View style={styles.header}>
-          <View style={styles.badgeRow}>
-            <View style={styles.pulseDot} />
-            <Text style={styles.badgeText}>CLIENT CONTROL PANEL</Text>
-          </View>
           <Text style={styles.title}>Settings</Text>
           <Text style={styles.subtitle}>
-            Manage your Explorer dossier credentials and device telemetry.
+            Manage your account and preferences.
           </Text>
         </View>
 
         {/* ===================================================
-            B. ACCOUNT & ACCESS SECTION
+            B. ACCOUNT
         =================================================== */}
         <View style={styles.sectionBlock}>
-          <SectionHeader
-            title="Explorer Account"
-            subtitle="Credentials, session security, and authorization"
-          />
+          <Text style={styles.sectionLabel}>ACCOUNT</Text>
 
           <TouchableOpacity
-            style={styles.cardTouch}
+            style={styles.menuItem}
             onPress={() => router.push("/account")}
             activeOpacity={0.85}
             accessibilityRole="button"
-            accessibilityLabel="Open account and security settings"
+            accessibilityLabel="Account settings"
           >
-            <DineQuestCard
-              variant="default"
-              padding="md"
-              style={styles.accountCard}
-            >
-              <View style={styles.accountRow}>
-                <View style={styles.accountIconBox}>
-                  <Ionicons
-                    name="person"
-                    size={22}
-                    color={Colors.accentPrimary}
-                  />
-                </View>
-
-                <View style={styles.accountTextCol}>
-                  <Text style={styles.accountTitle}>
-                    ACCOUNT & ACCESS MANAGEMENT
-                  </Text>
-                  <Text style={styles.accountSubtitle}>
-                    {user?.email || "Manage Explorer session and security"}
-                  </Text>
-                </View>
-
-                <Ionicons
-                  name="chevron-forward"
-                  size={18}
-                  color={Colors.textTertiary}
-                />
-              </View>
-            </DineQuestCard>
+            <View style={styles.menuIconBox}>
+              <Ionicons
+                name="person-outline"
+                size={20}
+                color={Colors.accentPrimary}
+              />
+            </View>
+            <View style={styles.menuTextCol}>
+              <Text style={styles.menuTitle}>Account</Text>
+              <Text style={styles.menuSubtitle}>
+                {user?.email || "View profile and sign out"}
+              </Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={Colors.textTertiary}
+            />
           </TouchableOpacity>
         </View>
 
         {/* ===================================================
-            C. SYSTEM TELEMETRY & ABOUT
+            C. ABOUT
         =================================================== */}
         <View style={styles.sectionBlock}>
-          <SectionHeader
-            title="System Specifications"
-            subtitle="Application runtime and network telemetry"
-          />
+          <Text style={styles.sectionLabel}>ABOUT</Text>
 
-          <DineQuestCard
-            variant="default"
-            padding="lg"
-            style={styles.telemetryCard}
-          >
-            {/* Spec Row 1 */}
-            <View style={styles.telemetryRow}>
-              <Text style={styles.specKey}>CLIENT VERSION</Text>
-              <Text style={styles.specVal}>DineQuest v2.0 (Night Mode)</Text>
+          <View style={styles.infoCard}>
+            <View style={styles.infoRow}>
+              <Text style={styles.infoKey}>VERSION</Text>
+              <Text style={styles.infoVal}>DineQuest v2.0</Text>
             </View>
 
             <View style={styles.divider} />
 
-            {/* Spec Row 2 */}
-            <View style={styles.telemetryRow}>
-              <Text style={styles.specKey}>OPERATIONAL PLATFORM</Text>
-              <Text style={styles.specVal}>
-                {Platform.OS.toUpperCase()} Terminal
+            <View style={styles.infoRow}>
+              <Text style={styles.infoKey}>PLATFORM</Text>
+              <Text style={styles.infoVal}>
+                {Platform.OS === "ios" ? "iOS" : Platform.OS === "android" ? "Android" : "Web"}
               </Text>
             </View>
 
             <View style={styles.divider} />
 
-            {/* Spec Row 3 */}
-            <View style={styles.telemetryRow}>
-              <Text style={styles.specKey}>NETWORK PROTOCOL</Text>
-              <View style={styles.statusOnlineTag}>
-                <View style={styles.statusDotGreen} />
-                <Text style={styles.statusOnlineText}>
-                  REST / Socket.IO Authoritative
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.divider} />
-
-            {/* Spec Row 4 */}
-            <View style={styles.telemetryRow}>
-              <Text style={styles.specKey}>ASSIGNED SECTOR</Text>
-              <Text style={styles.specVal}>
-                {user?.city?.toUpperCase() || "GLOBAL DIVISION"}
+            <View style={styles.infoRow}>
+              <Text style={styles.infoKey}>YOUR CITY</Text>
+              <Text style={styles.infoVal}>
+                {user?.city || "Not set"}
               </Text>
             </View>
-          </DineQuestCard>
-        </View>
-
-        {/* ===================================================
-            D. QUICK ACTION
-        =================================================== */}
-        <View style={styles.footerAction}>
-          <DineQuestButton
-            label="MANAGE ACCOUNT & ACCESS →"
-            variant="secondary"
-            size="md"
-            icon="shield-outline"
-            onPress={() => router.push("/account")}
-            style={styles.actionBtn}
-          />
-
-          <Text style={styles.footerNotice}>
-            Client telemetry is synchronized securely with the DineQuest engine.
-          </Text>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -201,9 +136,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.huge,
   },
 
-  /* ---------------------------------------------------
-     TOP NAVIGATION & HEADER
-  --------------------------------------------------- */
+  /* Back */
   backButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -214,44 +147,20 @@ const styles = StyleSheet.create({
   },
   backButtonText: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.buttonSm,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.medium,
     marginLeft: 2,
   },
+
+  /* Header */
   header: {
     marginBottom: Spacing.xl,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surfaceInteractive,
-    borderRadius: Radii.full,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderSubtle,
-    gap: Spacing.xs,
-    alignSelf: "flex-start",
-    marginBottom: Spacing.sm,
-  },
-  pulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.accentPrimary,
-  },
-  badgeText: {
-    color: Colors.accentPrimary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.widest,
   },
   title: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h1,
     lineHeight: Typography.lineHeights.h1,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.snug,
     marginBottom: Spacing.xxs,
   },
@@ -259,29 +168,35 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
     lineHeight: Typography.lineHeights.bodySm,
-    maxWidth: 320,
   },
 
-  /* ---------------------------------------------------
-     ACCOUNT CARD
-  --------------------------------------------------- */
+  /* Sections */
   sectionBlock: {
     marginBottom: Spacing.xl,
   },
-  cardTouch: {
-    width: "100%",
+  sectionLabel: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+    marginBottom: Spacing.sm,
   },
-  accountCard: {
-    width: "100%",
-  },
-  accountRow: {
+
+  /* Menu Item */
+  menuItem: {
     flexDirection: "row",
     alignItems: "center",
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.md,
     gap: Spacing.md,
+    ...Elevation.card,
   },
-  accountIconBox: {
-    width: 44,
-    height: 44,
+  menuIconBox: {
+    width: 40,
+    height: 40,
     borderRadius: Radii.md,
     backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
@@ -289,85 +204,49 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  accountTextCol: {
+  menuTextCol: {
     flex: 1,
   },
-  accountTitle: {
+  menuTitle: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontWeight: Typography.weights.semiBold,
     marginBottom: 2,
   },
-  accountSubtitle: {
+  menuSubtitle: {
     color: Colors.textTertiary,
     fontSize: Typography.sizes.meta,
   },
 
-  /* ---------------------------------------------------
-     TELEMETRY CARD
-  --------------------------------------------------- */
-  telemetryCard: {
-    width: "100%",
+  /* Info Card */
+  infoCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    ...Elevation.card,
   },
-  telemetryRow: {
+  infoRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: Spacing.xs,
+    paddingVertical: Spacing.sm,
   },
-  specKey: {
+  infoKey: {
     color: Colors.textTertiary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wider,
   },
-  specVal: {
+  infoVal: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.bold,
+    fontWeight: Typography.weights.medium,
   },
   divider: {
     height: 1,
     backgroundColor: Colors.borderSubtle,
-    marginVertical: Spacing.xs,
-  },
-  statusOnlineTag: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surfaceInteractive,
-    paddingHorizontal: Spacing.xs,
-    paddingVertical: 2,
-    borderRadius: Radii.sm,
-    gap: 4,
-  },
-  statusDotGreen: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: Colors.accentSuccess,
-  },
-  statusOnlineText: {
-    color: Colors.accentSuccess,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.snug,
-  },
-
-  /* ---------------------------------------------------
-     FOOTER ACTION
-  --------------------------------------------------- */
-  footerAction: {
-    alignItems: "center",
-    paddingTop: Spacing.xs,
-  },
-  actionBtn: {
-    width: "100%",
-    marginBottom: Spacing.md,
-  },
-  footerNotice: {
-    color: Colors.textTertiary,
-    fontSize: Typography.sizes.micro,
-    textAlign: "center",
   },
 });

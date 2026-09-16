@@ -21,7 +21,7 @@ import {
 } from "../constants/tokens";
 import {
   DineQuestButton,
-  DineQuestCard,
+  PhotoPlate,
   QuestMeta,
   SectionHeader,
 } from "../components/dinequest";
@@ -35,7 +35,7 @@ export default function QuestDetailsScreen() {
     title = "Quest",
     category = "Adventure",
     xp = "100",
-    distance = "0.5 km",
+    distance = "Nearby",
     icon = "⭐",
     description,
     experienceId,
@@ -45,6 +45,7 @@ export default function QuestDetailsScreen() {
     difficulty,
     questType,
     badgeName,
+    image,
   } = useLocalSearchParams<{
     id?: string;
     title?: string;
@@ -60,6 +61,7 @@ export default function QuestDetailsScreen() {
     difficulty?: string;
     questType?: string;
     badgeName?: string;
+    image?: string;
   }>();
 
   const questId = String(id);
@@ -67,32 +69,33 @@ export default function QuestDetailsScreen() {
   const questCategory = String(category);
   const questXP = String(xp);
   const questDistance = String(distance);
-  const questIcon = String(icon);
-  const questDifficulty = String(difficulty || "Medium");
+  const questDifficulty = String(difficulty || "Easy");
   const venueTitle = String(experienceName || questTitle);
-  const venueAddress = String(address || "Registered sector partner venue");
-  const venueCity = String(city || "Local Sector");
+  const venueAddress = String(address || "Registered partner venue");
+  const venueCity = String(city || "Aurangabad");
 
-  const getObjectiveDescription = () => {
+  const getCompellingDescription = () => {
     if (description && description.trim().length > 0) {
       return description;
     }
 
     switch (questCategory.toLowerCase()) {
       case "cafe":
+      case "cafés":
       case "coffee":
-        return "Travel to the featured cafe, experience their signature roast or blend, and verify your coordinates to complete the mission.";
-      case "sports":
-        return "Reach the designated sports arena or turf, participate in the local activity challenge, and verify your presence.";
+        return "Tucked away in the city, this specialty cafe serves artisanal brews crafted by passionate baristas. Visit in person, savor the aroma, and check in to level up.";
       case "food":
       case "restaurant":
-        return "Explore this culinary destination, taste their local specialty, and scan the partner QR checkpoint.";
+      case "dining":
+        return "Taste iconic local recipes and culinary specialties. Explore the menu, experience the hospitality, and verify your visit to unlock rewards.";
+      case "heritage":
+      case "culture":
+        return "Walk through historic gates and cultural landmarks. Immerse yourself in the city's living story and claim your explorer rewards.";
       case "outdoor":
-        return "Step into the city, navigate to the target waypoint, and log your arrival to secure expedition XP.";
-      case "events":
-        return "Attend the scheduled cultural or community gathering and complete the verification objective.";
+      case "outdoors":
+        return "Discover scenic urban walkways and open-air escapes. Head to the destination and log your arrival to boost your journey score.";
       default:
-        return "Reach the designated coordinates, complete the required local challenge, and claim your exploration reward.";
+        return "Take on this real-world urban quest, explore a handpicked local destination, and earn rewards upon checking in.";
     }
   };
 
@@ -109,7 +112,7 @@ export default function QuestDetailsScreen() {
       if (!token) {
         Alert.alert(
           "Authentication Required",
-          "Your Explorer login token was not found. Please log in again to begin quests.",
+          "Your Explorer login session was not found. Please log in again to begin quests.",
           [
             {
               text: "LOG IN",
@@ -162,7 +165,7 @@ export default function QuestDetailsScreen() {
           category: questCategory,
           xp: questXP,
           distance: questDistance,
-          icon: questIcon,
+          icon: String(icon),
           venueName: venueTitle,
           address: venueAddress,
           city: venueCity,
@@ -196,163 +199,129 @@ export default function QuestDetailsScreen() {
             onPress={() => router.back()}
             style={styles.backBtn}
           />
-          <View style={styles.badgeBriefing}>
-            <Ionicons name="shield-outline" size={12} color={Colors.accentPrimary} />
-            <Text style={styles.badgeBriefingText}>MISSION BRIEFING</Text>
+          <View style={styles.categoryPill}>
+            <Text style={styles.categoryPillText}>{questCategory.toUpperCase()}</Text>
           </View>
         </View>
 
         {/* ===================================================
-            B. HERO HEADER CARD
+            B. LARGE CINEMATIC PHOTOGRAPHIC HERO
         =================================================== */}
-        <View style={styles.heroCard}>
-          <View style={styles.heroTopRow}>
-            <View style={styles.iconCircle}>
-              <Text style={styles.heroEmoji}>{questIcon}</Text>
+        <View style={styles.heroWrapper}>
+          <PhotoPlate
+            source={image || null}
+            category={questCategory}
+            height={240}
+            radius="lg"
+            scrim="bottom"
+          >
+            <View style={styles.heroOverlayContent}>
+              <View style={styles.xpBadge}>
+                <Ionicons name="sparkles" size={12} color={Colors.accentReward} />
+                <Text style={styles.xpBadgeText}>+{questXP} XP</Text>
+              </View>
             </View>
-            <View style={styles.rewardPill}>
-              <Ionicons name="flash" size={14} color={Colors.accentReward} />
-              <Text style={styles.rewardPillText}>+{questXP} XP</Text>
-            </View>
+          </PhotoPlate>
+        </View>
+
+        {/* ===================================================
+            C. TITLE & METADATA SECTION
+        =================================================== */}
+        <View style={styles.titleSection}>
+          <Text style={styles.venueTitle}>{venueTitle}</Text>
+          <Text style={styles.questSubtitle}>{questTitle}</Text>
+
+          <View style={styles.metaRow}>
+            <QuestMeta
+              category={questCategory}
+              distance={questDistance}
+              difficulty={questDifficulty}
+              size="md"
+            />
           </View>
 
-          <QuestMeta
-            category={questCategory}
-            distance={questDistance}
-            difficulty={questDifficulty}
-            size="md"
-            style={styles.metaRow}
-          />
-
-          <Text style={styles.questTitle}>{questTitle}</Text>
-
-          <View style={styles.venueLocationRow}>
+          <View style={styles.locationRow}>
             <Ionicons name="location-sharp" size={14} color={Colors.accentPrimary} />
-            <Text style={styles.venueText} numberOfLines={1}>
-              {venueTitle} • {venueCity}
+            <Text style={styles.locationText} numberOfLines={1}>
+              {venueAddress}, {venueCity}
             </Text>
           </View>
         </View>
 
         {/* ===================================================
-            C. MISSION TELEMETRY GRID
+            D. ABOUT THIS ADVENTURE
         =================================================== */}
-        <DineQuestCard variant="default" padding="lg" style={styles.telemetryCard}>
-          <View style={styles.telemetryRow}>
-            <View style={styles.telemetryItem}>
-              <Text style={styles.telemetryValue}>+{questXP}</Text>
-              <Text style={styles.telemetryLabel}>EXP REWARD</Text>
+        <View style={styles.sectionBlock}>
+          <Text style={styles.sectionEyebrow}>ABOUT THIS ADVENTURE</Text>
+          <Text style={styles.descriptionText}>{getCompellingDescription()}</Text>
+        </View>
+
+        {/* ===================================================
+            E. WHAT YOU'LL EXPERIENCE (STEP GUIDE)
+        =================================================== */}
+        <View style={styles.sectionBlock}>
+          <SectionHeader
+            title="What You'll Experience"
+            subtitle="Follow these steps to complete your quest"
+          />
+
+          <View style={styles.stepsContainer}>
+            {/* Step 1 */}
+            <View style={styles.stepItem}>
+              <View style={styles.stepNumberCircle}>
+                <Text style={styles.stepNumberText}>1</Text>
+              </View>
+              <View style={styles.stepDetails}>
+                <Text style={styles.stepTitle}>Visit the Venue</Text>
+                <Text style={styles.stepBody}>
+                  Head over to {venueTitle} in {venueCity}.
+                </Text>
+              </View>
             </View>
 
-            <View style={styles.telemetryDivider} />
-
-            <View style={styles.telemetryItem}>
-              <Text style={styles.telemetryValue}>{questDistance}</Text>
-              <Text style={styles.telemetryLabel}>DISTANCE</Text>
+            {/* Step 2 */}
+            <View style={styles.stepItem}>
+              <View style={styles.stepNumberCircle}>
+                <Text style={styles.stepNumberText}>2</Text>
+              </View>
+              <View style={styles.stepDetails}>
+                <Text style={styles.stepTitle}>Enjoy the Experience</Text>
+                <Text style={styles.stepBody}>
+                  Try signature items, enjoy the local atmosphere, or complete the activity.
+                </Text>
+              </View>
             </View>
 
-            <View style={styles.telemetryDivider} />
-
-            <View style={styles.telemetryItem}>
-              <Text style={styles.telemetryValue}>{questDifficulty.toUpperCase()}</Text>
-              <Text style={styles.telemetryLabel}>DIFFICULTY</Text>
+            {/* Step 3 */}
+            <View style={styles.stepItem}>
+              <View style={styles.stepNumberCircle}>
+                <Text style={styles.stepNumberText}>3</Text>
+              </View>
+              <View style={styles.stepDetails}>
+                <Text style={styles.stepTitle}>Scan to Complete</Text>
+                <Text style={styles.stepBody}>
+                  Locate the DineQuest QR stand at the venue to check in and earn +{questXP} XP.
+                </Text>
+              </View>
             </View>
           </View>
-        </DineQuestCard>
-
-        {/* ===================================================
-            D. MISSION OBJECTIVE ("WHAT YOU'LL DO")
-        =================================================== */}
-        <View style={styles.sectionBlock}>
-          <SectionHeader
-            title="Mission Objective"
-            subtitle="Target operational briefing"
-          />
-
-          <DineQuestCard variant="default" padding="lg">
-            <Text style={styles.objectiveBody}>{getObjectiveDescription()}</Text>
-
-            <View style={styles.venueIntelRow}>
-              <View style={styles.venuePinBox}>
-                <Ionicons name="navigate-circle" size={20} color={Colors.accentPrimary} />
-              </View>
-              <View style={styles.venueIntelDetails}>
-                <Text style={styles.venueIntelName}>{venueTitle}</Text>
-                <Text style={styles.venueIntelAddress}>{venueAddress}</Text>
-              </View>
-            </View>
-          </DineQuestCard>
         </View>
 
         {/* ===================================================
-            E. OPERATIONAL PROTOCOL (STEP CHECKLIST)
-        =================================================== */}
-        <View style={styles.sectionBlock}>
-          <SectionHeader
-            title="Operational Protocol"
-            subtitle="Execution steps for verification"
-          />
-
-          <DineQuestCard variant="default" padding="lg">
-            <View style={styles.protocolStep}>
-              <View style={styles.stepNumBadge}>
-                <Text style={styles.stepNumText}>01</Text>
-              </View>
-              <View style={styles.stepInfo}>
-                <Text style={styles.stepHeading}>Navigate to Target Coordinates</Text>
-                <Text style={styles.stepSub}>
-                  Follow sector route directions to {venueTitle}.
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.protocolDivider} />
-
-            <View style={styles.protocolStep}>
-              <View style={styles.stepNumBadge}>
-                <Text style={styles.stepNumText}>02</Text>
-              </View>
-              <View style={styles.stepInfo}>
-                <Text style={styles.stepHeading}>Engage Featured Experience</Text>
-                <Text style={styles.stepSub}>
-                  Order featured item or complete designated activity at location.
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.protocolDivider} />
-
-            <View style={styles.protocolStep}>
-              <View style={styles.stepNumBadge}>
-                <Text style={styles.stepNumText}>03</Text>
-              </View>
-              <View style={styles.stepInfo}>
-                <Text style={styles.stepHeading}>Scan Checkpoint QR Code</Text>
-                <Text style={styles.stepSub}>
-                  Scan the official DineQuest partner QR code at venue counter to harvest XP.
-                </Text>
-              </View>
-            </View>
-          </DineQuestCard>
-        </View>
-
-        {/* ===================================================
-            F. ACTION TRIGGER BUTTONS
+            F. ACTION BUTTONS
         =================================================== */}
         <View style={styles.actionBlock}>
           <DineQuestButton
-            label="START QUEST"
+            label="START QUEST →"
             variant="primary"
             size="lg"
-            icon="arrow-forward"
-            iconPosition="right"
             loading={starting}
             onPress={startQuest}
             style={styles.startBtn}
           />
 
           <DineQuestButton
-            label="MAYBE LATER"
+            label="Maybe Later"
             variant="ghost"
             size="md"
             disabled={starting}
@@ -384,197 +353,139 @@ const styles = StyleSheet.create({
   backBtn: {
     paddingHorizontal: 0,
   },
-  badgeBriefing: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
+  categoryPill: {
     paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    backgroundColor: Colors.surfaceInteractive,
-    borderRadius: Radii.sm,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderStrong,
-  },
-  badgeBriefingText: {
-    color: Colors.accentPrimary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wider,
-  },
-  heroCard: {
-    backgroundColor: Colors.surfaceCard,
-    borderRadius: Radii.xl,
+    paddingVertical: 3,
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: Radii.full,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
-    padding: Spacing.xl,
+  },
+  categoryPillText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
+  },
+  heroWrapper: {
     marginBottom: Spacing.lg,
-    ...Elevation.card,
   },
-  heroTopRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.md,
+  heroOverlayContent: {
+    flex: 1,
+    justifyContent: "flex-end",
+    padding: Spacing.md,
   },
-  iconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: Radii.md,
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderStrong,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  heroEmoji: {
-    fontSize: 30,
-  },
-  rewardPill: {
+  xpBadge: {
+    alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xxs,
-    backgroundColor: "rgba(255, 184, 0, 0.15)",
-    borderWidth: Borders.hairline,
-    borderColor: "rgba(255, 184, 0, 0.4)",
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
+    backgroundColor: "rgba(11, 11, 10, 0.75)",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
     borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(245, 185, 66, 0.4)",
   },
-  rewardPillText: {
+  xpBadgeText: {
     color: Colors.accentReward,
-    fontSize: Typography.sizes.body,
+    fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.black,
   },
-  metaRow: {
-    marginBottom: Spacing.sm,
+  titleSection: {
+    marginBottom: Spacing.xl,
   },
-  questTitle: {
+  venueTitle: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h1,
     lineHeight: Typography.lineHeights.h1,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.snug,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.tight,
+  },
+  questSubtitle: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.body,
+    marginTop: 4,
     marginBottom: Spacing.sm,
   },
-  venueLocationRow: {
+  metaRow: {
+    marginBottom: Spacing.xs,
+  },
+  locationRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.xs,
+    gap: 4,
+    marginTop: 4,
   },
-  venueText: {
+  locationText: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.medium,
-  },
-  telemetryCard: {
-    marginBottom: Spacing.xl,
-  },
-  telemetryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  telemetryItem: {
-    flex: 1,
-    alignItems: "center",
-  },
-  telemetryValue: {
-    color: Colors.textPrimary,
-    fontSize: Typography.sizes.h3,
-    fontWeight: Typography.weights.black,
-  },
-  telemetryLabel: {
-    color: Colors.textTertiary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
-    marginTop: Spacing.xxs,
-  },
-  telemetryDivider: {
-    width: 1,
-    height: 32,
-    backgroundColor: Colors.borderSubtle,
   },
   sectionBlock: {
     marginBottom: Spacing.xl,
   },
-  objectiveBody: {
-    color: Colors.textPrimary,
-    fontSize: Typography.sizes.body,
-    lineHeight: Typography.lineHeights.body,
-    marginBottom: Spacing.md,
+  sectionEyebrow: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+    marginBottom: Spacing.xs,
   },
-  venueIntelRow: {
+  descriptionText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.body,
+    lineHeight: Typography.lineHeights.bodyLg,
+  },
+  stepsContainer: {
+    gap: Spacing.md,
+    marginTop: Spacing.xs,
+  },
+  stepItem: {
     flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surfaceElevated,
-    padding: Spacing.md,
+    alignItems: "flex-start",
+    backgroundColor: Colors.surfaceCard,
     borderRadius: Radii.md,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
+    padding: Spacing.md,
+    gap: Spacing.sm,
   },
-  venuePinBox: {
-    marginRight: Spacing.md,
-  },
-  venueIntelDetails: {
-    flex: 1,
-  },
-  venueIntelName: {
-    color: Colors.textPrimary,
-    fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.bold,
-  },
-  venueIntelAddress: {
-    color: Colors.textSecondary,
-    fontSize: Typography.sizes.micro,
-    marginTop: 2,
-  },
-  protocolStep: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-  },
-  stepNumBadge: {
+  stepNumberCircle: {
     width: 28,
     height: 28,
-    borderRadius: Radii.sm,
-    backgroundColor: Colors.surfaceInteractive,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderStrong,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: Spacing.md,
-    marginTop: 2,
+    marginTop: 1,
   },
-  stepNumText: {
+  stepNumberText: {
     color: Colors.accentPrimary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
   },
-  stepInfo: {
+  stepDetails: {
     flex: 1,
   },
-  stepHeading: {
+  stepTitle: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.body,
     fontWeight: Typography.weights.bold,
+    marginBottom: 2,
   },
-  stepSub: {
+  stepBody: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
     lineHeight: Typography.lineHeights.bodySm,
-    marginTop: 2,
-  },
-  protocolDivider: {
-    height: 1,
-    backgroundColor: Colors.borderSubtle,
-    marginVertical: Spacing.md,
   },
   actionBlock: {
-    marginTop: Spacing.sm,
+    marginTop: Spacing.md,
     gap: Spacing.xs,
   },
   startBtn: {
-    marginBottom: Spacing.xs,
+    width: "100%",
   },
   cancelBtn: {
     alignSelf: "center",

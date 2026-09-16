@@ -19,12 +19,7 @@ import {
   Spacing,
   Typography,
 } from "../constants/tokens";
-import {
-  DineQuestButton,
-  DineQuestCard,
-  LevelBadge,
-  SectionHeader,
-} from "../components/dinequest";
+import { DineQuestButton, LevelBadge } from "../components/dinequest";
 
 export default function AccountScreen() {
   const router = useRouter();
@@ -33,8 +28,8 @@ export default function AccountScreen() {
 
   const confirmLogout = () => {
     Alert.alert(
-      "Terminate Active Session?",
-      "You will need to enter your explorer credentials to access your dossier on this device.",
+      "Log out?",
+      "You'll need to sign in again to access your account on this device.",
       [
         {
           text: "Cancel",
@@ -63,19 +58,27 @@ export default function AccountScreen() {
       console.error("Explorer logout error:", error);
       setLoggingOut(false);
       Alert.alert(
-        "Logout Failed",
-        "Unable to terminate active session. Please check your connection and try again."
+        "Log Out Failed",
+        "Unable to sign out. Please check your connection and try again."
       );
     }
   };
 
   const explorerName = user?.name || "Explorer";
   const explorerEmail = user?.email || "No email on record";
-  const explorerCity = user?.city || "Active Sector";
+  const explorerCity = user?.city || "Not set";
   const explorerLevel = typeof user?.level === "number" ? user.level : 1;
-  const explorerId = user?.id
-    ? `#${user.id.slice(-8).toUpperCase()}`
-    : "#ONLINE";
+  const totalXP = typeof user?.xp === "number" ? user.xp : 0;
+
+  // Initials for the avatar
+  const initials =
+    explorerName
+      .split(" ")
+      .map((part) => part[0])
+      .filter(Boolean)
+      .slice(0, 2)
+      .join("")
+      .toUpperCase() || "EX";
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -98,120 +101,96 @@ export default function AccountScreen() {
             size={20}
             color={Colors.textPrimary}
           />
-          <Text style={styles.backButtonText}>RETURN</Text>
+          <Text style={styles.backButtonText}>Back</Text>
         </TouchableOpacity>
 
         <View style={styles.header}>
-          <View style={styles.badgeRow}>
-            <View style={styles.pulseDot} />
-            <Text style={styles.badgeText}>IDENTITY & SESSION DOSSIER</Text>
-          </View>
-          <Text style={styles.title}>Account Access</Text>
+          <Text style={styles.title}>Account</Text>
           <Text style={styles.subtitle}>
-            Manage authenticated credentials and active device sessions.
+            Your profile and session information.
           </Text>
         </View>
 
         {/* ===================================================
-            B. ACTIVE PROFILE DOSSIER
+            B. IDENTITY CARD
         =================================================== */}
-        <View style={styles.sectionBlock}>
-          <SectionHeader
-            title="Authenticated Dossier"
-            subtitle="Verified identity parameters on the DineQuest network"
-          />
+        <View style={styles.identityCard}>
+          {/* Avatar + name row */}
+          <View style={styles.identityTopRow}>
+            <View style={styles.avatarRing}>
+              <Text style={styles.avatarInitials}>{initials}</Text>
+            </View>
 
-          <DineQuestCard
-            variant="default"
-            padding="lg"
-            style={styles.dossierCard}
-          >
-            <View style={styles.dossierHeaderRow}>
-              <View style={styles.dossierAvatar}>
-                <Ionicons
-                  name="shield-checkmark"
-                  size={26}
-                  color={Colors.accentPrimary}
-                />
+            <View style={styles.identityTextCol}>
+              <Text style={styles.identityName} numberOfLines={1}>
+                {explorerName}
+              </Text>
+              <Text style={styles.identityEmail} numberOfLines={1}>
+                {explorerEmail}
+              </Text>
+              <View style={styles.levelRow}>
+                <LevelBadge level={explorerLevel} size="sm" />
               </View>
-
-              <View style={styles.dossierHeaderDetails}>
-                <Text style={styles.dossierName} numberOfLines={1}>
-                  {explorerName}
-                </Text>
-                <Text style={styles.dossierEmail} numberOfLines={1}>
-                  {explorerEmail}
-                </Text>
-              </View>
-
-              <LevelBadge level={explorerLevel} size="sm" />
             </View>
+          </View>
 
-            <View style={styles.divider} />
+          <View style={styles.divider} />
 
-            {/* Spec Row 1 */}
-            <View style={styles.infoRow}>
-              <Text style={styles.infoKey}>EXPLORER CALLSIGN</Text>
-              <Text style={styles.infoVal}>{explorerName}</Text>
-            </View>
+          {/* Info rows */}
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>NAME</Text>
+            <Text style={styles.infoVal}>{explorerName}</Text>
+          </View>
 
-            <View style={styles.divider} />
+          <View style={styles.divider} />
 
-            {/* Spec Row 2 */}
-            <View style={styles.infoRow}>
-              <Text style={styles.infoKey}>ASSIGNED SECTOR</Text>
-              <Text style={styles.infoVal}>{explorerCity.toUpperCase()}</Text>
-            </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>EMAIL</Text>
+            <Text style={styles.infoVal} numberOfLines={1}>{explorerEmail}</Text>
+          </View>
 
-            <View style={styles.divider} />
+          <View style={styles.divider} />
 
-            {/* Spec Row 3 */}
-            <View style={styles.infoRow}>
-              <Text style={styles.infoKey}>AGENT IDENTIFIER</Text>
-              <Text style={styles.infoValMonospace}>{explorerId}</Text>
-            </View>
-          </DineQuestCard>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>CITY</Text>
+            <Text style={styles.infoVal}>{explorerCity}</Text>
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>LEVEL</Text>
+            <Text style={styles.infoVal}>Level {explorerLevel}</Text>
+          </View>
+
+          <View style={styles.divider} />
+
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>TOTAL XP</Text>
+            <Text style={styles.infoValAccent}>
+              {totalXP.toLocaleString()} XP
+            </Text>
+          </View>
         </View>
 
         {/* ===================================================
-            C. SESSION TERMINATION / LOGOUT
+            C. LOG OUT
         =================================================== */}
-        <View style={styles.sectionBlock}>
-          <SectionHeader
-            title="Session Management"
-            subtitle="Terminate authentication on this terminal"
+        <View style={styles.logoutSection}>
+          <Text style={styles.logoutDescription}>
+            Signing out will remove your session from this device. Your
+            progress, XP, and badges remain safely stored on DineQuest servers.
+          </Text>
+
+          <DineQuestButton
+            label={loggingOut ? "Signing out..." : "LOG OUT"}
+            variant="danger"
+            size="lg"
+            icon="log-out"
+            loading={loggingOut}
+            onPress={confirmLogout}
+            style={styles.logoutBtn}
           />
-
-          <DineQuestCard
-            variant="default"
-            padding="lg"
-            style={styles.securityCard}
-          >
-            <View style={styles.securityAlertRow}>
-              <Ionicons
-                name="alert-circle-outline"
-                size={20}
-                color={Colors.accentDanger}
-              />
-              <Text style={styles.securityAlertTitle}>TERMINATION NOTICE</Text>
-            </View>
-
-            <Text style={styles.securityDescription}>
-              Terminating your session will unauthenticate this device. Your XP,
-              earned accolades, adventure score, and mission history remain
-              safely preserved on the DineQuest server.
-            </Text>
-
-            <DineQuestButton
-              label={loggingOut ? "TERMINATING SESSION..." : "TERMINATE SESSION (LOG OUT)"}
-              variant="danger"
-              size="lg"
-              icon="log-out"
-              loading={loggingOut}
-              onPress={confirmLogout}
-              style={styles.logoutBtn}
-            />
-          </DineQuestCard>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -229,9 +208,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.huge,
   },
 
-  /* ---------------------------------------------------
-     TOP NAVIGATION & HEADER
-  --------------------------------------------------- */
+  /* Back */
   backButton: {
     flexDirection: "row",
     alignItems: "center",
@@ -242,44 +219,20 @@ const styles = StyleSheet.create({
   },
   backButtonText: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.buttonSm,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.medium,
     marginLeft: 2,
   },
+
+  /* Header */
   header: {
     marginBottom: Spacing.xl,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surfaceInteractive,
-    borderRadius: Radii.full,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderSubtle,
-    gap: Spacing.xs,
-    alignSelf: "flex-start",
-    marginBottom: Spacing.sm,
-  },
-  pulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.accentPrimary,
-  },
-  badgeText: {
-    color: Colors.accentPrimary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.widest,
   },
   title: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h1,
     lineHeight: Typography.lineHeights.h1,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.snug,
     marginBottom: Spacing.xxs,
   },
@@ -287,46 +240,57 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
     lineHeight: Typography.lineHeights.bodySm,
-    maxWidth: 320,
   },
 
-  /* ---------------------------------------------------
-     DOSSIER CARD
-  --------------------------------------------------- */
-  sectionBlock: {
+  /* Identity Card */
+  identityCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.xl,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.xl,
     marginBottom: Spacing.xl,
+    ...Elevation.card,
   },
-  dossierCard: {
-    width: "100%",
-  },
-  dossierHeaderRow: {
+  identityTopRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.md,
-    marginBottom: Spacing.md,
+    gap: Spacing.lg,
+    marginBottom: Spacing.lg,
   },
-  dossierAvatar: {
-    width: 48,
-    height: 48,
-    borderRadius: Radii.full,
-    backgroundColor: Colors.surfaceElevated,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderAccent,
+  avatarRing: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: Colors.accentPrimaryMuted,
+    borderWidth: 2,
+    borderColor: Colors.accentPrimary,
     alignItems: "center",
     justifyContent: "center",
   },
-  dossierHeaderDetails: {
+  avatarInitials: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
+  },
+  identityTextCol: {
     flex: 1,
   },
-  dossierName: {
+  identityName: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h4,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     marginBottom: 2,
   },
-  dossierEmail: {
-    color: Colors.textTertiary,
+  identityEmail: {
+    color: Colors.textSecondary,
     fontSize: Typography.sizes.meta,
+    marginBottom: Spacing.xs,
+  },
+  levelRow: {
+    flexDirection: "row",
+    alignItems: "center",
   },
   divider: {
     height: 1,
@@ -337,7 +301,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: Spacing.xs,
+    paddingVertical: Spacing.sm,
   },
   infoKey: {
     color: Colors.textTertiary,
@@ -348,38 +312,25 @@ const styles = StyleSheet.create({
   infoVal: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.bold,
+    fontWeight: Typography.weights.medium,
+    flexShrink: 1,
+    textAlign: "right",
+    marginLeft: Spacing.md,
   },
-  infoValMonospace: {
-    color: Colors.accentPrimary,
+  infoValAccent: {
+    color: Colors.accentReward,
     fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.bold,
-    fontFamily: "monospace",
   },
 
-  /* ---------------------------------------------------
-     SECURITY & LOGOUT CARD
-  --------------------------------------------------- */
-  securityCard: {
-    width: "100%",
+  /* Log Out */
+  logoutSection: {
+    gap: Spacing.md,
   },
-  securityAlertRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    marginBottom: Spacing.xs,
-  },
-  securityAlertTitle: {
-    color: Colors.accentDanger,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wider,
-  },
-  securityDescription: {
+  logoutDescription: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
     lineHeight: Typography.lineHeights.bodySm,
-    marginBottom: Spacing.lg,
   },
   logoutBtn: {
     width: "100%",

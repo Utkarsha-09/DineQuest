@@ -54,7 +54,7 @@ export const FeaturedQuestCard: React.FC<FeaturedQuestCardProps> = ({
     <Pressable
       testID={testID}
       accessibilityRole="button"
-      accessibilityLabel={`Featured Mission: ${quest.title}`}
+      accessibilityLabel={`Featured Quest: ${quest.title}`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.container,
@@ -76,7 +76,7 @@ export const FeaturedQuestCard: React.FC<FeaturedQuestCardProps> = ({
         <View style={styles.topRow}>
           <View style={styles.badgeFeatured}>
             <Ionicons name="sparkles" size={11} color={Colors.textInverse} />
-            <Text style={styles.badgeFeaturedText}>FEATURED EXPEDITION</Text>
+            <Text style={styles.badgeFeaturedText}>FEATURED QUEST</Text>
           </View>
 
           <View style={styles.xpPill}>
@@ -106,7 +106,7 @@ export const FeaturedQuestCard: React.FC<FeaturedQuestCardProps> = ({
 
           {/* Action Row */}
           <View style={styles.actionRow}>
-            <Text style={styles.actionLabel}>COMMENCE MISSION</Text>
+            <Text style={styles.actionLabel}>START QUEST</Text>
             <View style={styles.arrowCircle}>
               <Ionicons name="arrow-forward" size={14} color={Colors.textInverse} />
             </View>
@@ -120,17 +120,17 @@ export const FeaturedQuestCard: React.FC<FeaturedQuestCardProps> = ({
 const styles = StyleSheet.create({
   container: {
     height: 320,
-    borderRadius: Radii.xl,
+    borderRadius: Radii.lg,
     overflow: 'hidden',
     backgroundColor: Colors.surfaceCard,
     borderWidth: Borders.hairline,
-    borderColor: Colors.borderStrong,
+    borderColor: Colors.borderSubtle,
     ...Elevation.card,
   },
   pressed: {
     opacity: 0.92,
     transform: [{ scale: 0.99 }],
-    borderColor: Colors.borderAccent,
+    borderColor: Colors.borderStrong,
   },
   imageContainer: {
     position: 'absolute',
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 70,
-    backgroundColor: 'rgba(10, 11, 13, 0.45)',
+    backgroundColor: 'rgba(11, 11, 10, 0.40)',
   },
   scrimBottom: {
     position: 'absolute',
@@ -157,7 +157,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     height: 200,
-    backgroundColor: 'rgba(10, 11, 13, 0.88)',
+    backgroundColor: 'rgba(11, 11, 10, 0.90)',
   },
   content: {
     flex: 1,
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
     letterSpacing: Typography.letterSpacing.wider,
   },
   xpPill: {
-    backgroundColor: 'rgba(255, 184, 0, 0.2)',
+    backgroundColor: 'rgba(245, 185, 66, 0.16)',
     borderWidth: Borders.hairline,
     borderColor: Colors.accentReward,
     paddingHorizontal: Spacing.sm,
@@ -223,7 +223,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     paddingTop: Spacing.sm,
     borderTopWidth: Borders.hairline,
-    borderTopColor: 'rgba(54, 60, 74, 0.6)',
+    borderTopColor: Colors.borderSubtle,
   },
   actionLabel: {
     color: Colors.accentPrimary,

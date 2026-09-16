@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     backgroundColor: Colors.surfaceCard,
-    borderRadius: Radii.lg,
+    borderRadius: Radii.md,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     padding: Spacing.md,
@@ -127,10 +127,10 @@ const styles = StyleSheet.create({
   },
   completedContainer: {
     opacity: 0.75,
-    borderColor: 'rgba(54, 60, 74, 0.4)',
+    borderColor: Colors.borderSubtle,
   },
   pressed: {
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceInteractiveHover,
     borderColor: Colors.borderStrong,
     transform: [{ scale: 0.99 }],
   },

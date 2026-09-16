@@ -17,11 +17,13 @@ import { apiRequest } from "../../services/api";
 import {
   Borders,
   Colors,
+  Elevation,
   Radii,
   Spacing,
   Typography,
 } from "../../constants/tokens";
 import {
+  DineQuestButton,
   FeaturedQuestCard,
   FeaturedQuestData,
   FilterChip,
@@ -32,7 +34,7 @@ import {
   XPProgress,
 } from "../../components/dinequest";
 
-const CATEGORIES = ["All", "Cafe", "Food", "Outdoor", "Sports", "Events"];
+const CATEGORIES = ["All", "Food", "Cafés", "Culture", "Outdoors", "Experiences"];
 
 interface RawQuest {
   _id: string;
@@ -61,13 +63,14 @@ export default function HomeScreen() {
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Time-based greeting
+  // Time-based greeting with explorer name
   const getGreeting = () => {
     const hour = new Date().getHours();
-    if (hour < 12) return "GOOD MORNING";
-    if (hour < 17) return "GOOD AFTERNOON";
-    return "GOOD EVENING";
+    if (hour < 12) return "Good morning";
+    if (hour < 17) return "Good afternoon";
+    return "Good evening";
   };
 
   // Load real quests from backend
@@ -76,6 +79,7 @@ export default function HomeScreen() {
       if (isPullToRefresh) {
         setRefreshing(true);
       }
+      setErrorMessage(null);
 
       await refreshUser();
 
@@ -83,7 +87,10 @@ export default function HomeScreen() {
         AsyncStorage.getItem("@dinequest_total_xp"),
         AsyncStorage.getItem("@dinequest_completed_quests"),
         AsyncStorage.getItem("@dinequest_current_streak"),
-        apiRequest("/api/quests").catch(() => null),
+        apiRequest("/api/quests").catch((err) => {
+          console.error("Home quests fetch error:", err);
+          return null;
+        }),
       ]);
 
       setLegacyXP(xpVal ? Number(xpVal) || 0 : 0);
@@ -104,9 +111,12 @@ export default function HomeScreen() {
           };
         });
         setQuests(mapped);
+      } else if (!questRes) {
+        setErrorMessage("Could not connect to DineQuest.");
       }
     } catch (error) {
       console.error("Home data loading error:", error);
+      setErrorMessage("Unable to load latest adventures.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -124,33 +134,39 @@ export default function HomeScreen() {
   const adventureScore = user ? user.adventureScore : 0;
   const completedQuests = user ? user.completedQuests : legacyQuests;
   const explorerName = user?.name || "Explorer";
-  const explorerCity = user?.city || "Your Sector";
+  const explorerCity = user?.city || "Aurangabad";
 
-  // Featured quest selection: first high-XP or first available quest
-  const featuredQuestData: FeaturedQuestData = quests.length > 0
+  // Featured quest selection: first real backend quest
+  const featuredQuestData: FeaturedQuestData | null = quests.length > 0
     ? {
         id: quests[0].id,
         title: quests[0].title,
         category: quests[0].category,
         xp: quests[0].xp,
         distance: quests[0].distance || "Nearby",
-        difficulty: quests[0].difficulty || "Medium",
-        description: "Explore your sector, complete tactical challenges, and harvest rewards.",
+        difficulty: quests[0].difficulty || "Easy",
+        description: "Discover one of your city's handpicked venues and earn rewards.",
       }
-    : {
-        id: "featured-fallback",
-        title: "Sector Reconnaissance & Culinary Expedition",
-        category: "Adventure",
-        xp: 250,
-        distance: "Sector Center",
-        difficulty: "Medium",
-        description: "Locate registered partner venues across your city to unlock badges and XP.",
-      };
+    : null;
 
-  // Nearby quests filtered by category
+  // Filter nearby quests by category
   const filteredNearby = quests.filter((q) => {
     if (selectedCategory === "All") return true;
-    return q.category.toLowerCase() === selectedCategory.toLowerCase();
+    const catLower = q.category.toLowerCase();
+    const selLower = selectedCategory.toLowerCase();
+    if (selLower === "cafés" || selLower === "cafe") {
+      return catLower.includes("cafe") || catLower.includes("coffee");
+    }
+    if (selLower === "food") {
+      return catLower.includes("food") || catLower.includes("dining") || catLower.includes("restaurant");
+    }
+    if (selLower === "culture") {
+      return catLower.includes("culture") || catLower.includes("heritage") || catLower.includes("monument");
+    }
+    if (selLower === "outdoors") {
+      return catLower.includes("outdoor") || catLower.includes("park") || catLower.includes("nature") || catLower.includes("sport");
+    }
+    return catLower.includes(selLower);
   });
 
   const openQuest = (questItem: {
@@ -189,17 +205,18 @@ export default function HomeScreen() {
         }
       >
         {/* ===================================================
-            A. TOP GREETING & STATUS BAR
+            A. TOP GREETING & CITY BAR
         =================================================== */}
         <View style={styles.topBar}>
           <View style={styles.identityCol}>
-            <View style={styles.greetingRow}>
-              <Text style={styles.greetingText}>{getGreeting()}</Text>
-              <View style={styles.pulseIndicator} />
-            </View>
+            <Text style={styles.greetingText}>{getGreeting()},</Text>
             <Text style={styles.explorerName} numberOfLines={1}>
               {explorerName}
             </Text>
+            <View style={styles.cityRow}>
+              <Ionicons name="location-sharp" size={13} color={Colors.accentPrimary} />
+              <Text style={styles.cityText}>{explorerCity}</Text>
+            </View>
           </View>
 
           <View style={styles.topActions}>
@@ -207,14 +224,14 @@ export default function HomeScreen() {
             <View style={styles.streakChip}>
               <Text style={styles.streakEmoji}>🔥</Text>
               <Text style={styles.streakCount}>
-                {currentStreak} {currentStreak === 1 ? "DAY" : "DAYS"}
+                {currentStreak} {currentStreak === 1 ? "Day" : "Days"}
               </Text>
             </View>
 
             {/* Profile Avatar Entry */}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Open profile dossier"
+              accessibilityLabel="Open profile"
               onPress={() => router.push("/profile")}
               style={({ pressed }) => [styles.avatarBtn, pressed && styles.pressed]}
             >
@@ -223,77 +240,113 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Location & Sector Tag */}
-        <View style={styles.locationBar}>
-          <View style={styles.locationTag}>
-            <Ionicons name="location-sharp" size={12} color={Colors.accentPrimary} />
-            <Text style={styles.locationText}>{explorerCity.toUpperCase()}</Text>
-          </View>
-          <Text style={styles.sectorActiveText}>SECTOR ACTIVE</Text>
-        </View>
-
         {/* ===================================================
-            B. CINEMATIC FEATURED QUEST HERO
+            B. TONIGHT'S ADVENTURE (FEATURED QUEST HERO)
         =================================================== */}
         <View style={styles.heroSection}>
-          <FeaturedQuestCard
-            quest={featuredQuestData}
-            onPress={() => openQuest(featuredQuestData)}
-          />
+          <Text style={styles.sectionEyebrow}>TONIGHT'S ADVENTURE</Text>
+          {loading ? (
+            <View style={styles.heroStandbyCard}>
+              <ActivityIndicator size="small" color={Colors.accentPrimary} />
+              <Text style={styles.heroStandbyText}>Discovering tonight's adventure...</Text>
+            </View>
+          ) : featuredQuestData ? (
+            <FeaturedQuestCard
+              quest={featuredQuestData}
+              onPress={() => openQuest(featuredQuestData)}
+            />
+          ) : errorMessage ? (
+            <View style={styles.heroStandbyCard}>
+              <Ionicons name="cloud-offline-outline" size={30} color={Colors.textTertiary} />
+              <Text style={styles.heroStandbyTitle}>COULDN'T LOAD QUESTS</Text>
+              <Text style={styles.heroStandbySubtitle}>
+                Check your connection and tap below to retry.
+              </Text>
+              <DineQuestButton
+                label="RETRY"
+                variant="secondary"
+                size="sm"
+                onPress={() => loadHomeData(true)}
+                style={styles.standbyActionBtn}
+              />
+            </View>
+          ) : (
+            <View style={styles.heroStandbyCard}>
+              <Ionicons name="compass-outline" size={32} color={Colors.textTertiary} />
+              <Text style={styles.heroStandbyTitle}>NO QUESTS NEARBY</Text>
+              <Text style={styles.heroStandbySubtitle}>
+                Discover another area or explore the map to find active adventures.
+              </Text>
+              <DineQuestButton
+                label="EXPLORE MAP"
+                variant="secondary"
+                size="sm"
+                onPress={() => router.push("/(tabs)/explore")}
+                style={styles.standbyActionBtn}
+              />
+            </View>
+          )}
         </View>
 
         {/* ===================================================
-            C. PROGRESSION SNAPSHOT CARD
+            C. YOUR JOURNEY (PROGRESSION SNAPSHOT)
         =================================================== */}
-        <View style={styles.progressionCard}>
-          <View style={styles.progressionTopRow}>
-            <LevelBadge level={level} size="md" />
-
-            <View style={styles.adventureBadge}>
-              <Text style={styles.adventureScoreLabel}>ADVENTURE SCORE</Text>
-              <Text style={styles.adventureScoreValue}>{adventureScore}</Text>
-            </View>
-          </View>
-
-          {/* XP Progress Bar */}
-          <XPProgress
-            currentXP={totalXP % 500}
-            targetXP={500}
-            level={level}
-            color="lime"
-            style={styles.xpTrack}
+        <View style={styles.journeySection}>
+          <SectionHeader
+            title="Your Journey"
+            subtitle="Current explorer rank and milestones"
           />
 
-          {/* Micro Stats Row */}
-          <View style={styles.statsSummaryRow}>
-            <View style={styles.statMini}>
-              <Text style={styles.statMiniValue}>{totalXP.toLocaleString()}</Text>
-              <Text style={styles.statMiniLabel}>TOTAL XP</Text>
+          <View style={styles.progressionCard}>
+            <View style={styles.progressionTopRow}>
+              <LevelBadge level={level} size="md" />
+
+              <View style={styles.adventureBadge}>
+                <Text style={styles.adventureScoreLabel}>ADVENTURE SCORE</Text>
+                <Text style={styles.adventureScoreValue}>{adventureScore}</Text>
+              </View>
             </View>
 
-            <View style={styles.statDivider} />
+            {/* XP Progress Bar */}
+            <XPProgress
+              currentXP={totalXP % 500}
+              targetXP={500}
+              level={level}
+              color="lime"
+              style={styles.xpTrack}
+            />
 
-            <View style={styles.statMini}>
-              <Text style={styles.statMiniValue}>{completedQuests}</Text>
-              <Text style={styles.statMiniLabel}>MISSIONS COMPLETED</Text>
-            </View>
+            {/* Metrics Row */}
+            <View style={styles.statsSummaryRow}>
+              <View style={styles.statMini}>
+                <Text style={styles.statMiniValue}>{totalXP.toLocaleString()} XP</Text>
+                <Text style={styles.statMiniLabel}>TOTAL SCORE</Text>
+              </View>
 
-            <View style={styles.statDivider} />
+              <View style={styles.statDivider} />
 
-            <View style={styles.statMini}>
-              <Text style={styles.statMiniValue}>{level}</Text>
-              <Text style={styles.statMiniLabel}>EXPLORER TIER</Text>
+              <View style={styles.statMini}>
+                <Text style={styles.statMiniValue}>{completedQuests}</Text>
+                <Text style={styles.statMiniLabel}>QUESTS COMPLETED</Text>
+              </View>
+
+              <View style={styles.statDivider} />
+
+              <View style={styles.statMini}>
+                <Text style={styles.statMiniValue}>{currentStreak} {currentStreak === 1 ? "Day" : "Days"}</Text>
+                <Text style={styles.statMiniLabel}>STREAK</Text>
+              </View>
             </View>
           </View>
         </View>
 
         {/* ===================================================
-            D. EXPLORE CATEGORIES RAIL
+            D. CATEGORIES RAIL
         =================================================== */}
         <View style={styles.categorySection}>
           <SectionHeader
-            title="Sectors & Categories"
-            subtitle="Filter urban missions by venue type"
+            title="Categories"
+            subtitle="Explore by venue style and taste"
           />
           <ScrollView
             horizontal
@@ -312,13 +365,13 @@ export default function HomeScreen() {
         </View>
 
         {/* ===================================================
-            E. NEARBY MISSIONS LIST
+            E. DISCOVER NEARBY QUESTS
         =================================================== */}
         <View style={styles.nearbySection}>
           <SectionHeader
-            title="Nearby Expeditions"
-            subtitle="Adventures waiting in your radius"
-            badge={filteredNearby.length}
+            title="Discover Nearby"
+            subtitle={`${filteredNearby.length} ${filteredNearby.length === 1 ? "adventure" : "adventures"} waiting near you`}
+            badge={filteredNearby.length > 0 ? filteredNearby.length : undefined}
             actionLabel="EXPLORE MAP"
             onActionPress={() => router.push("/(tabs)/explore")}
           />
@@ -326,7 +379,7 @@ export default function HomeScreen() {
           {loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={Colors.accentPrimary} />
-              <Text style={styles.loadingText}>Scanning sector telemetry...</Text>
+              <Text style={styles.loadingText}>Discovering nearby adventures...</Text>
             </View>
           ) : filteredNearby.length > 0 ? (
             <View style={styles.questStack}>
@@ -342,30 +395,28 @@ export default function HomeScreen() {
           ) : (
             <View style={styles.emptyContainer}>
               <Ionicons name="compass-outline" size={32} color={Colors.textTertiary} />
-              <Text style={styles.emptyTitle}>NO MISSIONS IN THIS CATEGORY</Text>
+              <Text style={styles.emptyTitle}>NO QUESTS IN THIS CATEGORY</Text>
               <Text style={styles.emptySubtitle}>
-                Select another category or explore the global city map.
+                Try selecting another category or browse the full city map.
               </Text>
               <Pressable
                 onPress={() => setSelectedCategory("All")}
                 style={styles.resetBtn}
               >
-                <Text style={styles.resetBtnText}>SHOW ALL MISSIONS</Text>
+                <Text style={styles.resetBtnText}>SHOW ALL QUESTS</Text>
               </Pressable>
             </View>
           )}
         </View>
 
         {/* ===================================================
-            F. TACTICAL FOOTER QUOTE
+            F. EDITORIAL FOOTER
         =================================================== */}
         <View style={styles.footer}>
           <Text style={styles.footerQuote}>
-            "Turn your city into an adventure."
+            "Explore. Dine. Discover. Level Up."
           </Text>
-          <Text style={styles.footerBrand}>
-            DINEQUEST URBAN RECONNAISSANCE SYSTEM
-          </Text>
+          <Text style={styles.footerBrand}>DINEQUEST</Text>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -387,113 +438,131 @@ const styles = StyleSheet.create({
   topBar: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.xs,
+    alignItems: "flex-start",
+    marginBottom: Spacing.xl,
+    paddingTop: Spacing.xs,
   },
   identityCol: {
     flex: 1,
     marginRight: Spacing.md,
   },
-  greetingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-  },
   greetingText: {
     color: Colors.textSecondary,
-    fontSize: Typography.sizes.meta,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
-  },
-  pulseIndicator: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.accentPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.medium,
   },
   explorerName: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h1,
     lineHeight: Typography.lineHeights.h1,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.snug,
     marginTop: 2,
+    marginBottom: 4,
+  },
+  cityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  cityText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.medium,
   },
   topActions: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.sm,
+    marginTop: 4,
   },
   streakChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xxs,
-    backgroundColor: Colors.surfaceCard,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
-    borderColor: "rgba(255, 184, 0, 0.4)",
+    borderColor: "rgba(245, 185, 66, 0.35)",
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderRadius: Radii.full,
   },
   streakEmoji: {
-    fontSize: 14,
+    fontSize: 13,
   },
   streakCount: {
     color: Colors.accentReward,
     fontSize: Typography.sizes.buttonSm,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontWeight: Typography.weights.bold,
   },
   avatarBtn: {
     width: 38,
     height: 38,
     borderRadius: Radii.full,
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderStrong,
     alignItems: "center",
     justifyContent: "center",
   },
   pressed: {
-    opacity: 0.8,
+    opacity: 0.85,
     transform: [{ scale: 0.97 }],
-  },
-  locationBar: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: Spacing.xl,
-    paddingBottom: Spacing.sm,
-    borderBottomWidth: Borders.hairline,
-    borderBottomColor: Colors.borderSubtle,
-  },
-  locationTag: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xxs,
-  },
-  locationText: {
-    color: Colors.textSecondary,
-    fontSize: Typography.sizes.meta,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
-  },
-  sectorActiveText: {
-    color: Colors.accentPrimary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.widest,
   },
   heroSection: {
     marginBottom: Spacing.xl,
   },
-  progressionCard: {
+  sectionEyebrow: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+    marginBottom: Spacing.xs,
+  },
+  heroStandbyCard: {
+    minHeight: 160,
     backgroundColor: Colors.surfaceCard,
     borderRadius: Radii.lg,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
+    alignItems: "center",
+    justifyContent: "center",
     padding: Spacing.lg,
+    gap: Spacing.xs,
+  },
+  heroStandbyTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
+    marginTop: Spacing.xs,
+    textAlign: "center",
+  },
+  heroStandbySubtitle: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+    textAlign: "center",
+    maxWidth: 280,
+    lineHeight: 16,
+  },
+  heroStandbyText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.medium,
+  },
+  standbyActionBtn: {
+    marginTop: Spacing.sm,
+  },
+  journeySection: {
     marginBottom: Spacing.xl,
+  },
+  progressionCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.md,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.md,
+    ...Elevation.card,
   },
   progressionTopRow: {
     flexDirection: "row",
@@ -508,7 +577,7 @@ const styles = StyleSheet.create({
     color: Colors.textTertiary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
+    letterSpacing: Typography.letterSpacing.wide,
   },
   adventureScoreValue: {
     color: Colors.accentReward,
@@ -517,7 +586,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   xpTrack: {
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.md,
   },
   statsSummaryRow: {
     flexDirection: "row",
@@ -533,8 +602,8 @@ const styles = StyleSheet.create({
   },
   statMiniValue: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.body,
-    fontWeight: Typography.weights.black,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
   },
   statMiniLabel: {
     color: Colors.textTertiary,
@@ -545,7 +614,7 @@ const styles = StyleSheet.create({
   },
   statDivider: {
     width: 1,
-    height: 24,
+    height: 22,
     backgroundColor: Colors.borderSubtle,
   },
   categorySection: {
@@ -553,14 +622,14 @@ const styles = StyleSheet.create({
   },
   categoryRail: {
     flexDirection: "row",
-    gap: Spacing.sm,
+    gap: Spacing.xs,
     paddingVertical: Spacing.xxs,
   },
   nearbySection: {
     marginBottom: Spacing.xl,
   },
   questStack: {
-    gap: Spacing.md,
+    gap: Spacing.sm,
   },
   questCardSpacing: {
     marginBottom: 0,
@@ -582,15 +651,15 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xxxl,
     paddingHorizontal: Spacing.lg,
     backgroundColor: Colors.surfaceCard,
-    borderRadius: Radii.lg,
+    borderRadius: Radii.md,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     gap: Spacing.xs,
   },
   emptyTitle: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.body,
-    fontWeight: Typography.weights.black,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wide,
     marginTop: Spacing.xs,
   },
@@ -605,7 +674,7 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceElevated,
     borderRadius: Radii.sm,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderStrong,
@@ -614,7 +683,6 @@ const styles = StyleSheet.create({
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.buttonSm,
     fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
   },
   footer: {
     alignItems: "center",

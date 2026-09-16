@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: Radii.lg,
+    borderRadius: Radii.md,
     borderWidth: Borders.hairline,
     padding: Spacing.md,
   },
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   },
   unlockedContainer: {
     backgroundColor: Colors.surfaceCard,
-    borderColor: 'rgba(255, 184, 0, 0.35)',
+    borderColor: 'rgba(245, 185, 66, 0.35)',
     ...Elevation.card,
   },
   lockedContainer: {
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   pressed: {
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceInteractiveHover,
     transform: [{ scale: 0.99 }],
   },
   iconBox: {
@@ -141,12 +141,12 @@ const styles = StyleSheet.create({
     marginRight: Spacing.md,
   },
   iconBoxUnlocked: {
-    backgroundColor: 'rgba(255, 184, 0, 0.15)',
+    backgroundColor: 'rgba(245, 185, 66, 0.14)',
     borderWidth: Borders.hairline,
-    borderColor: 'rgba(255, 184, 0, 0.4)',
+    borderColor: 'rgba(245, 185, 66, 0.4)',
   },
   iconBoxLocked: {
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
   },

@@ -36,7 +36,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
     <View style={[styles.container, style]}>
       <View style={styles.textGroup}>
         <View style={styles.titleRow}>
-          <Text style={styles.title}>{title.toUpperCase()}</Text>
+          <Text style={styles.title}>{title}</Text>
 
           {badge !== undefined && (
             <View style={styles.badgePill}>

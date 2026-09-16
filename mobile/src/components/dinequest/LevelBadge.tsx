@@ -60,7 +60,7 @@ export const LevelBadge: React.FC<LevelBadgeProps> = ({
       ]}
     >
       <View style={[styles.iconBox, isSm && styles.iconBoxSm, isLg && styles.iconBoxLg]}>
-        <Ionicons name={icon} size={iconSize} color={Colors.accentPrimary} />
+        <Ionicons name={icon} size={iconSize} color={Colors.accentReward} />
       </View>
 
       <View style={styles.textColumn}>
@@ -85,7 +85,7 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderStrong,
     borderRadius: Radii.md,
@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: Radii.sm,
-    backgroundColor: 'rgba(212, 255, 0, 0.12)',
+    backgroundColor: 'rgba(245, 185, 66, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   levelNumber: {
-    color: Colors.accentPrimary,
+    color: Colors.accentReward,
     fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.black,
     letterSpacing: Typography.letterSpacing.wider,

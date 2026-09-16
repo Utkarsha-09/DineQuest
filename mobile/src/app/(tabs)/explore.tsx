@@ -68,67 +68,67 @@ interface BackendQuest {
   isActive?: boolean;
 }
 
-const CATEGORIES = ["All", "Food", "Cafe", "Outdoor", "Sports", "Events"];
+const CATEGORIES = ["All", "Food", "Cafés", "Culture", "Outdoors"];
 
-// Tactical Dark Map Styling
+// Night Luxe Warm Charcoal Dark Map Styling
 const DARK_MAP_STYLE = [
-  { elementType: "geometry", stylers: [{ color: "#121418" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#0A0B0D" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#8E929B" }] },
+  { elementType: "geometry", stylers: [{ color: "#0B0B0A" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#0B0B0A" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#77756F" }] },
   {
     featureType: "administrative.locality",
     elementType: "labels.text.fill",
-    stylers: [{ color: "#F4F4F2" }],
+    stylers: [{ color: "#F5F1E8" }],
   },
   {
     featureType: "poi",
     elementType: "labels.text.fill",
-    stylers: [{ color: "#A0A4AB" }],
+    stylers: [{ color: "#B2AEA4" }],
   },
   {
     featureType: "poi.park",
     elementType: "geometry",
-    stylers: [{ color: "#181B22" }],
+    stylers: [{ color: "#111110" }],
   },
   {
     featureType: "road",
     elementType: "geometry",
-    stylers: [{ color: "#242830" }],
+    stylers: [{ color: "#171715" }],
   },
   {
     featureType: "road",
     elementType: "geometry.stroke",
-    stylers: [{ color: "#1A1D23" }],
+    stylers: [{ color: "#262622" }],
   },
   {
     featureType: "road.highway",
     elementType: "geometry",
-    stylers: [{ color: "#2E333D" }],
+    stylers: [{ color: "#1E1E1B" }],
   },
   {
     featureType: "transit",
     elementType: "geometry",
-    stylers: [{ color: "#1F232B" }],
+    stylers: [{ color: "#171715" }],
   },
   {
     featureType: "water",
     elementType: "geometry",
-    stylers: [{ color: "#0A0B0D" }],
+    stylers: [{ color: "#0B0B0A" }],
   },
   {
     featureType: "water",
     elementType: "labels.text.fill",
-    stylers: [{ color: "#5E626C" }],
+    stylers: [{ color: "#77756F" }],
   },
 ];
 
 const getIconForCategory = (category: string): string => {
   const normalized = category.toLowerCase();
   if (normalized.includes("cafe") || normalized.includes("coffee")) return "☕";
-  if (normalized.includes("sport") || normalized.includes("football") || normalized.includes("cricket")) return "⚽";
-  if (normalized.includes("food") || normalized.includes("restaurant")) return "🍜";
-  if (normalized.includes("event")) return "🎉";
-  return "🗺️";
+  if (normalized.includes("food") || normalized.includes("restaurant") || normalized.includes("dining")) return "🍜";
+  if (normalized.includes("heritage") || normalized.includes("monument") || normalized.includes("culture")) return "🏛️";
+  if (normalized.includes("outdoor") || normalized.includes("nature") || normalized.includes("sport")) return "🌿";
+  return "📍";
 };
 
 export default function ExploreScreen() {
@@ -142,8 +142,9 @@ export default function ExploreScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [viewMode, setViewMode] = useState<"both" | "list">("both");
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const explorerCity = user?.city || "Your Sector";
+  const explorerCity = user?.city || "Aurangabad";
 
   const loadQuests = useCallback(async (showLoader = true) => {
     try {
@@ -152,6 +153,7 @@ export default function ExploreScreen() {
       } else {
         setRefreshing(true);
       }
+      setLoadError(null);
 
       const result = await apiRequest("/api/quests");
 
@@ -179,9 +181,9 @@ export default function ExploreScreen() {
 
           return {
             id: String(quest._id),
-            title: quest.title || "Untitled Quest",
+            title: quest.title || "Urban Adventure",
             description:
-              quest.description || "Complete this adventure and earn XP.",
+              quest.description || "Explore this destination and earn rewards.",
             category,
             xp: typeof quest.xpReward === "number" ? quest.xpReward : 100,
             distance: "Nearby",
@@ -208,7 +210,7 @@ export default function ExploreScreen() {
       console.error("Load quests error:", error);
       const message =
         error instanceof Error ? error.message : "Unable to load quests.";
-      Alert.alert("Unable to Load Quests", message);
+      setLoadError(message);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -223,9 +225,23 @@ export default function ExploreScreen() {
     const search = searchText.trim().toLowerCase();
 
     return quests.filter((quest) => {
-      const matchesCategory =
-        selectedCategory === "All" ||
-        quest.category.toLowerCase() === selectedCategory.toLowerCase();
+      const catLower = quest.category.toLowerCase();
+      const selLower = selectedCategory.toLowerCase();
+
+      let matchesCategory = selectedCategory === "All";
+      if (!matchesCategory) {
+        if (selLower === "cafés" || selLower === "cafe") {
+          matchesCategory = catLower.includes("cafe") || catLower.includes("coffee");
+        } else if (selLower === "food") {
+          matchesCategory = catLower.includes("food") || catLower.includes("dining") || catLower.includes("restaurant");
+        } else if (selLower === "culture") {
+          matchesCategory = catLower.includes("culture") || catLower.includes("heritage") || catLower.includes("monument");
+        } else if (selLower === "outdoors") {
+          matchesCategory = catLower.includes("outdoor") || catLower.includes("park") || catLower.includes("nature") || catLower.includes("sport");
+        } else {
+          matchesCategory = catLower.includes(selLower);
+        }
+      }
 
       const matchesSearch =
         search.length === 0 ||
@@ -282,9 +298,12 @@ export default function ExploreScreen() {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <Text style={styles.title}>EXPLORE</Text>
-            <View style={styles.sectorChip}>
-              <Ionicons name="location-sharp" size={11} color={Colors.accentPrimary} />
-              <Text style={styles.sectorText}>{explorerCity.toUpperCase()}</Text>
+            <Text style={styles.subtitle}>
+              Discover places, food, and experiences around you.
+            </Text>
+            <View style={styles.cityRow}>
+              <Ionicons name="location-sharp" size={12} color={Colors.accentPrimary} />
+              <Text style={styles.cityText}>{explorerCity}</Text>
             </View>
           </View>
 
@@ -326,7 +345,7 @@ export default function ExploreScreen() {
             {/* Refresh Button */}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Refresh missions"
+              accessibilityLabel="Refresh quests"
               onPress={() => loadQuests(false)}
               style={({ pressed }) => [styles.refreshBtn, pressed && styles.pressed]}
             >
@@ -346,7 +365,7 @@ export default function ExploreScreen() {
           <SearchBar
             value={searchText}
             onChangeText={setSearchText}
-            placeholder="Search missions, venues, categories..."
+            placeholder="Search places, food, or quests..."
           />
         </View>
 
@@ -437,44 +456,44 @@ export default function ExploreScreen() {
                 <View style={styles.pulseDot} />
                 <Text style={styles.mapCounterText}>
                   {filteredQuests.length}{" "}
-                  {filteredQuests.length === 1 ? "MISSION" : "MISSIONS"} IN SECTOR
+                  {filteredQuests.length === 1 ? "QUEST" : "QUESTS"} NEARBY
                 </Text>
               </View>
             </View>
 
-            {/* Selected Quest Floating HUD Card */}
+            {/* Selected Quest Floating Discovery Card */}
             {selectedQuest && (
-              <View style={styles.selectedHUDCard}>
-                <View style={styles.selectedHUDHeader}>
-                  <View style={styles.selectedHUDIcon}>
-                    <Text style={styles.selectedHUDEmoji}>{selectedQuest.icon}</Text>
+              <View style={styles.selectedQuestCard}>
+                <View style={styles.selectedCardHeader}>
+                  <View style={styles.selectedCardIcon}>
+                    <Text style={styles.selectedCardEmoji}>{selectedQuest.icon}</Text>
                   </View>
-                  <View style={styles.selectedHUDInfo}>
-                    <Text style={styles.selectedHUDCategory}>
+                  <View style={styles.selectedCardInfo}>
+                    <Text style={styles.selectedCardCategory}>
                       {selectedQuest.category.toUpperCase()}
                     </Text>
-                    <Text style={styles.selectedHUDTitle} numberOfLines={1}>
+                    <Text style={styles.selectedCardTitle} numberOfLines={1}>
                       {selectedQuest.title}
                     </Text>
-                    <Text style={styles.selectedHUDVenue}>
+                    <Text style={styles.selectedCardVenue}>
                       {selectedQuest.experienceName} • {selectedQuest.distance}
                     </Text>
                   </View>
-                  <View style={styles.selectedHUDReward}>
-                    <Text style={styles.selectedHUDXP}>+{selectedQuest.xp} XP</Text>
+                  <View style={styles.selectedCardReward}>
+                    <Text style={styles.selectedCardXP}>+{selectedQuest.xp} XP</Text>
                   </View>
                 </View>
 
-                <View style={styles.selectedHUDActionRow}>
+                <View style={styles.selectedCardActionRow}>
                   <DineQuestButton
-                    label="DISMISS"
+                    label="CLOSE"
                     variant="ghost"
                     size="sm"
                     onPress={() => setSelectedQuest(null)}
                     style={styles.dismissBtn}
                   />
                   <DineQuestButton
-                    label="MISSION BRIEFING →"
+                    label="EXPLORE QUEST →"
                     variant="primary"
                     size="sm"
                     onPress={() => openQuestDetails(selectedQuest)}
@@ -491,15 +510,30 @@ export default function ExploreScreen() {
         =================================================== */}
         <View style={styles.resultsSection}>
           <SectionHeader
-            title="Sector Missions"
-            subtitle={`${filteredQuests.length} available expeditions`}
-            badge={filteredQuests.length}
+            title="Quests Around You"
+            subtitle={`${filteredQuests.length} ${filteredQuests.length === 1 ? "adventure" : "adventures"} waiting`}
+            badge={filteredQuests.length > 0 ? filteredQuests.length : undefined}
           />
 
           {loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={Colors.accentPrimary} />
-              <Text style={styles.loadingText}>Calibrating sector coordinates...</Text>
+              <Text style={styles.loadingText}>Discovering nearby quests...</Text>
+            </View>
+          ) : loadError && filteredQuests.length === 0 ? (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="cloud-offline-outline" size={36} color={Colors.textTertiary} />
+              <Text style={styles.emptyTitle}>COULDN'T LOAD QUESTS</Text>
+              <Text style={styles.emptySubtitle}>
+                Check your connection and try again.
+              </Text>
+              <DineQuestButton
+                label="RETRY"
+                variant="primary"
+                size="sm"
+                onPress={() => loadQuests(true)}
+                style={styles.resetBtn}
+              />
             </View>
           ) : filteredQuests.length > 0 ? (
             <View style={styles.questFeed}>
@@ -514,9 +548,9 @@ export default function ExploreScreen() {
           ) : (
             <View style={styles.emptyContainer}>
               <Ionicons name="location-outline" size={36} color={Colors.textTertiary} />
-              <Text style={styles.emptyTitle}>NO MISSIONS FOUND IN THIS SECTOR</Text>
+              <Text style={styles.emptyTitle}>NO QUESTS NEARBY</Text>
               <Text style={styles.emptySubtitle}>
-                Try broadening your keyword search or switching to another category.
+                Try another area or clear your filters.
               </Text>
               <DineQuestButton
                 label="RESET FILTERS"
@@ -553,38 +587,45 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+    alignItems: "flex-start",
     marginBottom: Spacing.md,
   },
   headerLeft: {
-    gap: Spacing.xxs,
+    flex: 1,
+    marginRight: Spacing.md,
   },
   title: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h1,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.tight,
   },
-  sectorChip: {
+  subtitle: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    marginTop: 2,
+    marginBottom: Spacing.xs,
+  },
+  cityRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.xxs,
+    gap: 3,
   },
-  sectorText: {
+  cityText: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.meta,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontWeight: Typography.weights.medium,
   },
   headerRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.sm,
+    gap: Spacing.xs,
+    marginTop: 4,
   },
   modeToggle: {
     flexDirection: "row",
-    backgroundColor: Colors.surfaceInteractive,
-    borderRadius: Radii.md,
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: Radii.sm,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     padding: 2,
@@ -602,25 +643,26 @@ const styles = StyleSheet.create({
   refreshBtn: {
     width: 36,
     height: 36,
-    borderRadius: Radii.md,
-    backgroundColor: Colors.surfaceInteractive,
+    borderRadius: Radii.sm,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     alignItems: "center",
     justifyContent: "center",
   },
   pressed: {
-    opacity: 0.8,
+    opacity: 0.85,
+    transform: [{ scale: 0.97 }],
   },
   searchSection: {
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   categoriesSection: {
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.md,
   },
   categoryRail: {
     flexDirection: "row",
-    gap: Spacing.sm,
+    gap: Spacing.xs,
     paddingVertical: Spacing.xxs,
   },
   mapSection: {
@@ -628,157 +670,156 @@ const styles = StyleSheet.create({
   },
   mapWrapper: {
     height: 240,
-    borderRadius: Radii.xl,
+    borderRadius: Radii.lg,
     overflow: "hidden",
     borderWidth: Borders.hairline,
-    borderColor: Colors.borderStrong,
-    backgroundColor: Colors.surfaceElevated,
+    borderColor: Colors.borderSubtle,
     position: "relative",
-    ...Elevation.card,
+    backgroundColor: Colors.surfaceCard,
   },
   map: {
     width: "100%",
     height: "100%",
   },
-  mapCounterBadge: {
-    position: "absolute",
-    top: Spacing.md,
-    left: Spacing.md,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.xs,
-    backgroundColor: Colors.surfaceTranslucent,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderStrong,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    borderRadius: Radii.sm,
-  },
-  pulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.accentPrimary,
-  },
-  mapCounterText: {
-    color: Colors.textPrimary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wide,
-  },
   markerContainer: {
     alignItems: "center",
-    justifyContent: "center",
     backgroundColor: Colors.surfaceElevated,
-    borderWidth: Borders.hairline,
+    borderRadius: Radii.full,
+    borderWidth: 1.5,
     borderColor: Colors.borderStrong,
-    borderRadius: Radii.md,
-    padding: 6,
+    padding: 5,
     ...Elevation.card,
   },
   markerContainerSelected: {
     borderColor: Colors.accentPrimary,
-    backgroundColor: Colors.surfaceInteractive,
-    transform: [{ scale: 1.15 }],
-    ...Elevation.glowLime,
+    backgroundColor: Colors.surfaceCard,
   },
   markerEmoji: {
     fontSize: 16,
   },
   markerXPTag: {
-    backgroundColor: "rgba(255, 184, 0, 0.2)",
-    paddingHorizontal: 3,
+    position: "absolute",
+    top: -8,
+    right: -12,
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: Radii.full,
+    paddingHorizontal: 4,
     paddingVertical: 1,
-    borderRadius: Radii.sm,
-    marginTop: 2,
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(245, 185, 66, 0.4)",
   },
   markerXPTagSelected: {
     backgroundColor: Colors.accentPrimary,
+    borderColor: Colors.accentPrimary,
   },
   markerXPText: {
     color: Colors.accentReward,
-    fontSize: 8,
-    fontWeight: Typography.weights.black,
+    fontSize: 9,
+    fontWeight: Typography.weights.bold,
   },
   markerXPTextSelected: {
     color: Colors.textInverse,
   },
-  selectedHUDCard: {
+  mapCounterBadge: {
+    position: "absolute",
+    top: Spacing.sm,
+    right: Spacing.sm,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xxs,
+    backgroundColor: Colors.surfaceElevated,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radii.full,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+  },
+  pulseDot: {
+    width: 6,
+    height: 6,
+    borderRadius: Radii.full,
+    backgroundColor: Colors.accentPrimary,
+  },
+  mapCounterText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  selectedQuestCard: {
     marginTop: Spacing.sm,
     backgroundColor: Colors.surfaceCard,
-    borderRadius: Radii.lg,
+    borderRadius: Radii.md,
     borderWidth: Borders.hairline,
-    borderColor: Colors.borderAccent,
+    borderColor: Colors.borderSubtle,
     padding: Spacing.md,
-    ...Elevation.glowLime,
+    ...Elevation.card,
   },
-  selectedHUDHeader: {
+  selectedCardHeader: {
     flexDirection: "row",
     alignItems: "center",
   },
-  selectedHUDIcon: {
+  selectedCardIcon: {
     width: 44,
     height: 44,
     borderRadius: Radii.md,
     backgroundColor: Colors.surfaceElevated,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: Spacing.md,
+    marginRight: Spacing.sm,
   },
-  selectedHUDEmoji: {
+  selectedCardEmoji: {
     fontSize: 22,
   },
-  selectedHUDInfo: {
+  selectedCardInfo: {
     flex: 1,
   },
-  selectedHUDCategory: {
+  selectedCardCategory: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
+    letterSpacing: Typography.letterSpacing.wide,
   },
-  selectedHUDTitle: {
+  selectedCardTitle: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.body,
     fontWeight: Typography.weights.bold,
-    marginTop: 2,
+    marginTop: 1,
   },
-  selectedHUDVenue: {
+  selectedCardVenue: {
     color: Colors.textSecondary,
-    fontSize: Typography.sizes.micro,
+    fontSize: Typography.sizes.meta,
     marginTop: 2,
   },
-  selectedHUDReward: {
-    alignItems: "flex-end",
-    paddingLeft: Spacing.sm,
+  selectedCardReward: {
+    marginLeft: Spacing.xs,
   },
-  selectedHUDXP: {
+  selectedCardXP: {
     color: Colors.accentReward,
     fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.black,
   },
-  selectedHUDActionRow: {
+  selectedCardActionRow: {
     flexDirection: "row",
     justifyContent: "flex-end",
+    alignItems: "center",
     gap: Spacing.sm,
-    marginTop: Spacing.md,
+    marginTop: Spacing.sm,
     paddingTop: Spacing.sm,
     borderTopWidth: Borders.hairline,
     borderTopColor: Colors.borderSubtle,
   },
   dismissBtn: {
-    minHeight: 34,
-    paddingHorizontal: Spacing.sm,
+    minWidth: 70,
   },
   briefingBtn: {
-    minHeight: 34,
-    paddingHorizontal: Spacing.md,
+    flex: 1,
   },
   resultsSection: {
     marginBottom: Spacing.xl,
   },
   questFeed: {
-    gap: Spacing.md,
+    gap: Spacing.sm,
   },
   loadingContainer: {
     paddingVertical: Spacing.xxxl,
@@ -797,15 +838,15 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xxxl,
     paddingHorizontal: Spacing.lg,
     backgroundColor: Colors.surfaceCard,
-    borderRadius: Radii.lg,
+    borderRadius: Radii.md,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     gap: Spacing.xs,
   },
   emptyTitle: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.body,
-    fontWeight: Typography.weights.black,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wide,
     marginTop: Spacing.xs,
   },
@@ -820,6 +861,6 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
   },
   footerSpace: {
-    height: 40,
+    height: Spacing.lg,
   },
 });

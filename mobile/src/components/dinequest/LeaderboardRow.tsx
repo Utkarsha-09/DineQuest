@@ -109,8 +109,8 @@ const styles = StyleSheet.create({
     marginVertical: Spacing.xxs,
   },
   currentUserRow: {
-    backgroundColor: Colors.surfaceInteractive,
-    borderColor: Colors.borderAccent,
+    backgroundColor: Colors.surfaceElevated,
+    borderColor: Colors.borderStrong,
   },
   pressed: {
     backgroundColor: Colors.surfaceInteractiveHover,

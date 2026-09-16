@@ -43,10 +43,10 @@ export const MissionProgress: React.FC<MissionProgressProps> = ({
   style,
 }) => {
   const statusLabels: Record<MissionStatus, { label: string; color: string }> = {
-    active: { label: 'MISSION IN PROGRESS', color: Colors.accentPrimary },
-    verifying: { label: 'VERIFYING TELEMETRY', color: Colors.accentInfo },
-    completed: { label: 'MISSION ACCOMPLISHED', color: Colors.accentSuccess },
-    abandoned: { label: 'MISSION ABORTED', color: Colors.accentDanger },
+    active: { label: 'QUEST IN PROGRESS', color: Colors.accentPrimary },
+    verifying: { label: 'VERIFYING CHECK-IN', color: Colors.accentInfo },
+    completed: { label: 'QUEST COMPLETED', color: Colors.accentSuccess },
+    abandoned: { label: 'QUEST CANCELED', color: Colors.accentDanger },
   };
 
   const currentStatus = statusLabels[status];
@@ -141,7 +141,7 @@ export const MissionProgress: React.FC<MissionProgressProps> = ({
 const styles = StyleSheet.create({
   container: {
     backgroundColor: Colors.surfaceCard,
-    borderRadius: Radii.lg,
+    borderRadius: Radii.md,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     padding: Spacing.lg,
@@ -177,9 +177,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.xxs,
-    backgroundColor: 'rgba(255, 184, 0, 0.15)',
+    backgroundColor: 'rgba(245, 185, 66, 0.14)',
     borderWidth: Borders.hairline,
-    borderColor: 'rgba(255, 184, 0, 0.3)',
+    borderColor: 'rgba(245, 185, 66, 0.3)',
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
     borderRadius: Radii.sm,

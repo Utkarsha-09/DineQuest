@@ -16,7 +16,7 @@ export default function TabsLayout() {
         headerShown: false,
 
         tabBarStyle: {
-          backgroundColor: Colors.surfaceElevated,
+          backgroundColor: Colors.bgSecondary,
           borderTopColor: Colors.borderSubtle,
           borderTopWidth: Borders.hairline,
           height: tabHeight,
@@ -29,8 +29,8 @@ export default function TabsLayout() {
 
         tabBarLabelStyle: {
           fontSize: Typography.sizes.micro,
-          fontWeight: Typography.weights.bold,
-          letterSpacing: Typography.letterSpacing.wide,
+          fontWeight: Typography.weights.semiBold,
+          letterSpacing: Typography.letterSpacing.normal,
         },
       }}
     >
@@ -96,7 +96,7 @@ export default function TabsLayout() {
                 { color: focused ? Colors.accentPrimary : Colors.textTertiary },
               ]}
             >
-              SCAN
+              Scan
             </Text>
           ),
         }}
@@ -158,28 +158,28 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: 1.5,
     borderColor: Colors.borderStrong,
     alignItems: "center",
     justifyContent: "center",
     marginTop: -8,
     shadowColor: "#000000",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    elevation: 3,
   },
   scanButtonCircleFocused: {
     backgroundColor: Colors.accentPrimary,
     borderColor: Colors.accentPrimary,
-    shadowColor: Colors.accentPrimary,
-    shadowOpacity: 0.4,
+    shadowColor: "#000000",
+    shadowOpacity: 0.35,
   },
   scanLabel: {
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wider,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
     marginTop: 2,
   },
 });

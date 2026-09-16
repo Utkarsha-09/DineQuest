@@ -32,7 +32,7 @@ export interface SearchBarProps {
 export const SearchBar: React.FC<SearchBarProps> = ({
   value,
   onChangeText,
-  placeholder = 'Search missions, venues, categories...',
+  placeholder = 'Search places, food, or quests...',
   onClear,
   onFocus,
   onBlur,
@@ -110,17 +110,17 @@ export const SearchBar: React.FC<SearchBarProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    height: 48,
+    height: 46,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#13151A',
+    backgroundColor: Colors.surfaceCard,
     borderRadius: Radii.md,
     borderWidth: Borders.hairline,
-    borderColor: '#262A34',
+    borderColor: Colors.borderSubtle,
     paddingHorizontal: Spacing.md,
   },
   containerFocused: {
-    borderColor: Colors.borderAccent,
+    borderColor: Colors.borderStrong,
   },
   searchIcon: {
     marginRight: Spacing.sm,

@@ -154,16 +154,16 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   xpPill: {
-    backgroundColor: 'rgba(255, 184, 0, 0.12)',
-    borderColor: 'rgba(255, 184, 0, 0.35)',
+    backgroundColor: 'rgba(245, 185, 66, 0.12)',
+    borderColor: 'rgba(245, 185, 66, 0.35)',
   },
   xpText: {
     color: Colors.accentReward,
     fontWeight: Typography.weights.extraBold,
   },
   completedPill: {
-    backgroundColor: 'rgba(0, 229, 153, 0.12)',
-    borderColor: 'rgba(0, 229, 153, 0.3)',
+    backgroundColor: 'rgba(52, 211, 153, 0.12)',
+    borderColor: 'rgba(52, 211, 153, 0.3)',
   },
   completedText: {
     color: Colors.accentSuccess,

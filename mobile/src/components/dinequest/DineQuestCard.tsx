@@ -33,7 +33,7 @@ export const DineQuestCard: React.FC<DineQuestCardProps> = ({
   children,
   variant = 'default',
   padding = 'lg',
-  radius = 'lg',
+  radius = 'md',
   onPress,
   style,
   testID,

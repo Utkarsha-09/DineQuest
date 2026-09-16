@@ -39,7 +39,7 @@ export const PlayerCard: React.FC<PlayerCardProps> = ({
   const isFirst = rank === 1;
 
   const rankColor =
-    rank === 1 ? Colors.accentReward : rank === 2 ? '#D1D5DB' : '#CD7F32';
+    rank === 1 ? Colors.accentReward : rank === 2 ? '#C0C0C0' : '#CD7F32';
 
   const rankBadgeText = rank === 1 ? '1ST' : rank === 2 ? '2ND' : '3RD';
   const rankIcon: keyof typeof Ionicons.glyphMap =
@@ -92,20 +92,20 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceCard,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
-    borderRadius: Radii.lg,
+    borderRadius: Radii.md,
     padding: Spacing.md,
     paddingTop: Spacing.sm,
     ...Elevation.card,
   },
   firstContainer: {
-    backgroundColor: Colors.surfaceInteractive,
-    borderColor: 'rgba(255, 184, 0, 0.4)',
+    backgroundColor: Colors.surfaceElevated,
+    borderColor: 'rgba(245, 185, 66, 0.4)',
     paddingVertical: Spacing.lg,
     transform: [{ translateY: -6 }],
     ...Elevation.glowAmber,
   },
   currentUserContainer: {
-    borderColor: Colors.accentPrimary,
+    borderColor: Colors.borderStrong,
   },
   pressed: {
     opacity: 0.9,

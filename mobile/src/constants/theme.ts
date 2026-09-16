@@ -25,16 +25,16 @@ export {
 };
 
 /**
- * Backward-compatible Colors export aligned with Night Mode / Urban Premium.
+ * Backward-compatible Colors export aligned with Night Luxe (V2).
  */
 export const Colors = {
   light: {
-    text: '#0A0B0D',
-    background: '#F4F4F2',
-    backgroundElement: '#E2E4E9',
-    backgroundSelected: '#D1D5DB',
-    textSecondary: '#636773',
-    tint: '#D4FF00',
+    text: '#0B0B0A',
+    background: '#F5F1E8',
+    backgroundElement: '#E8E4DB',
+    backgroundSelected: '#DAD5CB',
+    textSecondary: '#77756F',
+    tint: '#CFFF3F',
   },
   dark: {
     text: TokenColors.textPrimary,

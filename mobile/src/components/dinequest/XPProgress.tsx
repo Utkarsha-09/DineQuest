@@ -101,12 +101,12 @@ const styles = StyleSheet.create({
   },
   track: {
     width: '100%',
-    backgroundColor: Colors.surfaceInteractive,
-    borderRadius: Radii.sm,
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: Radii.full,
     overflow: 'hidden',
   },
   fill: {
-    borderRadius: Radii.sm,
+    borderRadius: Radii.full,
   },
 });
 

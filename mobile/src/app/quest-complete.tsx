@@ -105,20 +105,20 @@ export default function QuestComplete() {
   const [alreadyCompleted, setAlreadyCompleted] = useState(false);
   const [streak, setStreak] = useState(0);
 
-  // Entrance animation
+  // Entrance animation: subtle fade and slide
   const fadeAnim = useRef(new Animated.Value(0)).current;
-  const slideAnim = useRef(new Animated.Value(18)).current;
+  const slideAnim = useRef(new Animated.Value(14)).current;
 
   useEffect(() => {
     Animated.parallel([
       Animated.timing(fadeAnim, {
         toValue: 1,
-        duration: 350,
+        duration: 320,
         useNativeDriver: true,
       }),
       Animated.timing(slideAnim, {
         toValue: 0,
-        duration: 350,
+        duration: 320,
         useNativeDriver: true,
       }),
     ]).start();
@@ -348,26 +348,26 @@ export default function QuestComplete() {
           ]}
         >
           {/* ===================================================
-              1. TOP OPERATIONAL STATUS BAR
+              1. TOP STATUS BAR
           =================================================== */}
-          <View style={styles.statusTopBar}>
-            <View style={styles.verifiedPill}>
+          <View style={styles.topBar}>
+            <View style={styles.statusBadge}>
               <View
                 style={[
                   styles.statusDot,
-                  alreadyCompleted ? styles.statusDotMuted : undefined,
+                  alreadyCompleted && styles.statusDotMuted,
                 ]}
               />
-              <Text style={styles.verifiedPillText}>
+              <Text style={styles.statusBadgeText}>
                 {alreadyCompleted
-                  ? "OPERATION ARCHIVED"
-                  : "OPERATION VERIFIED"}
+                  ? "QUEST COMPLETED PREVIOUSLY"
+                  : "QUEST COMPLETED"}
               </Text>
             </View>
 
             {sessionId ? (
               <Text style={styles.sessionCode}>
-                SES-#{String(sessionId).slice(-6).toUpperCase()}
+                #{String(sessionId).slice(-6).toUpperCase()}
               </Text>
             ) : null}
           </View>
@@ -377,26 +377,20 @@ export default function QuestComplete() {
           =================================================== */}
           <View style={styles.heroSection}>
             <Text style={styles.heroPretitle}>
-              {alreadyCompleted
-                ? "PREVIOUSLY RECORDED"
-                : "MISSION COMPLETE"}
+              {alreadyCompleted ? "VISIT RECORDED" : "QUEST COMPLETED"}
             </Text>
 
-            <Text style={styles.heroTitle}>
-              {alreadyCompleted
-                ? "Quest Already Completed"
-                : "Mission Accomplished"}
-            </Text>
+            <Text style={styles.heroTitle}>{title}</Text>
 
             <Text style={styles.heroSubtitle}>
               {alreadyCompleted
-                ? "Telemetry for this mission was already verified and harvested. XP cannot be earned twice."
-                : "Sensors confirm checkpoint arrival. Mission telemetry has been validated by the DineQuest server."}
+                ? "You have already completed this quest and claimed its rewards. Your check-in has been logged."
+                : "Nice work. Your journey continues."}
             </Text>
           </View>
 
           {/* ===================================================
-              3. RESTRAINED QUEST SUMMARY CARD
+              3. QUEST SUMMARY CARD
           =================================================== */}
           <DineQuestCard
             variant="default"
@@ -409,22 +403,26 @@ export default function QuestComplete() {
               </View>
 
               <View style={styles.questSummaryDetails}>
-                <Text style={styles.questSummaryClass}>OPERATION DOSSIER</Text>
+                <View style={styles.summaryCategoryRow}>
+                  <View style={styles.categoryPill}>
+                    <Text style={styles.categoryPillText}>
+                      {String(category).toUpperCase()}
+                    </Text>
+                  </View>
+                  {distance ? (
+                    <Text style={styles.summaryDistance}>{distance}</Text>
+                  ) : null}
+                </View>
+
                 <Text style={styles.questSummaryTitle} numberOfLines={1}>
                   {title}
                 </Text>
-                <QuestMeta
-                  category={category}
-                  distance={distance}
-                  size="sm"
-                  style={styles.metaSpacing}
-                />
               </View>
             </View>
           </DineQuestCard>
 
           {/* ===================================================
-              4. XP REWARD REVEAL (RewardCard)
+              4. XP REWARD (RewardCard)
           =================================================== */}
           <View style={styles.rewardSection}>
             <RewardCard
@@ -445,14 +443,14 @@ export default function QuestComplete() {
           </View>
 
           {/* ===================================================
-              5. LEVEL PROGRESSION & PLAYER STATS
+              5. JOURNEY PROGRESSION & STATS
           =================================================== */}
           <DineQuestCard
             variant="default"
             padding="lg"
             style={styles.progressionCard}
           >
-            {/* Progression Top Bar */}
+            {/* Progression Header */}
             <View style={styles.progressionHeaderRow}>
               <LevelBadge level={displayLevel} size="md" />
 
@@ -473,16 +471,16 @@ export default function QuestComplete() {
               style={styles.xpProgressTrack}
             />
 
-            {/* Tactical Metrics Grid */}
-            <View style={styles.metricsGrid}>
+            {/* Metrics Row */}
+            <View style={styles.metricsRow}>
               <View style={styles.metricCell}>
-                <Text style={styles.metricLabel}>THIS MISSION</Text>
+                <Text style={styles.metricLabel}>XP EARNED</Text>
                 <Text
                   style={[
                     styles.metricValue,
                     alreadyCompleted
                       ? styles.metricValueMuted
-                      : styles.metricValueAmber,
+                      : styles.metricValueGold,
                   ]}
                 >
                   {alreadyCompleted ? "0 XP" : `+${earnedXP} XP`}
@@ -501,7 +499,7 @@ export default function QuestComplete() {
               <View style={styles.metricDivider} />
 
               <View style={styles.metricCell}>
-                <Text style={styles.metricLabel}>ADV. SCORE</Text>
+                <Text style={styles.metricLabel}>SCORE</Text>
                 <Text
                   style={[styles.metricValue, styles.metricValueLime]}
                 >
@@ -512,7 +510,7 @@ export default function QuestComplete() {
           </DineQuestCard>
 
           {/* ===================================================
-              6. STREAK TELEMETRY (Client-Side & Separated)
+              6. DAILY DISCOVERY STREAK (Client-Side & Separated)
           =================================================== */}
           <DineQuestCard
             variant="default"
@@ -526,20 +524,20 @@ export default function QuestComplete() {
 
               <View style={styles.streakInfoCol}>
                 <View style={styles.streakHeaderRow}>
-                  <Text style={styles.streakLabel}>DAILY DISCOVERY STREAK</Text>
+                  <Text style={styles.streakLabel}>DAILY EXPLORER STREAK</Text>
                   <View style={styles.streakLiveTag}>
                     <Text style={styles.streakLiveTagText}>ACTIVE</Text>
                   </View>
                 </View>
 
                 <Text style={styles.streakValue}>
-                  {streak} {streak === 1 ? "DAY" : "DAYS"}
+                  {streak} {streak === 1 ? "Day" : "Days"}
                 </Text>
 
                 <Text style={styles.streakSubtext}>
                   {streak >= 3
-                    ? "Exceptional momentum! Daily explorer streak maintained."
-                    : "Complete urban quests daily to sustain your discovery streak."}
+                    ? "Great momentum! Daily explorer streak maintained."
+                    : "Complete quests daily to build your explorer streak."}
                 </Text>
               </View>
             </View>
@@ -551,8 +549,8 @@ export default function QuestComplete() {
           {userBadges.length > 0 ? (
             <View style={styles.achievementsSection}>
               <SectionHeader
-                title="Mission Accolades"
-                subtitle="Authoritative badges recorded on explorer dossier"
+                title="Recent Badges"
+                subtitle="Earned on your journey"
               />
 
               <View style={styles.badgesList}>
@@ -575,7 +573,7 @@ export default function QuestComplete() {
           ) : null}
 
           {/* ===================================================
-              8. PRIMARY ACTION CTA & FOOTNOTE
+              8. PRIMARY ACTION CTA & HELPER NOTE
           =================================================== */}
           <View style={styles.actionSection}>
             <DineQuestButton
@@ -590,14 +588,14 @@ export default function QuestComplete() {
               style={styles.continueBtn}
             />
 
-            <View style={styles.authorityFootnote}>
+            <View style={styles.footnoteRow}>
               <Ionicons
                 name="shield-checkmark"
                 size={13}
                 color={Colors.textTertiary}
               />
-              <Text style={styles.authorityFootnoteText}>
-                Authoritative mission rewards confirmed by DineQuest engine
+              <Text style={styles.footnoteText}>
+                Rewards saved to your explorer profile
               </Text>
             </View>
           </View>
@@ -624,17 +622,17 @@ const styles = StyleSheet.create({
   /* ---------------------------------------------------
      1. STATUS TOP BAR
   --------------------------------------------------- */
-  statusTopBar: {
+  topBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: Spacing.md,
     height: 36,
   },
-  verifiedPill: {
+  statusBadge: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceElevated,
     borderRadius: Radii.full,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
@@ -646,12 +644,12 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: Colors.accentPrimary,
+    backgroundColor: Colors.accentSuccess,
   },
   statusDotMuted: {
     backgroundColor: Colors.textTertiary,
   },
-  verifiedPillText: {
+  statusBadgeText: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
@@ -683,7 +681,7 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h1,
     lineHeight: Typography.lineHeights.h1,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     textAlign: "center",
     letterSpacing: Typography.letterSpacing.tight,
     marginBottom: Spacing.xs,
@@ -708,8 +706,8 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   questIconBox: {
-    width: 48,
-    height: 48,
+    width: 46,
+    height: 46,
     borderRadius: Radii.md,
     backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
@@ -718,26 +716,39 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   questIconEmoji: {
-    fontSize: 24,
+    fontSize: 22,
   },
   questSummaryDetails: {
     flex: 1,
   },
-  questSummaryClass: {
-    color: Colors.textTertiary,
+  summaryCategoryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    marginBottom: 3,
+  },
+  categoryPill: {
+    backgroundColor: Colors.surfaceElevated,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+  },
+  categoryPillText: {
+    color: Colors.textSecondary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
-    marginBottom: 2,
+    letterSpacing: Typography.letterSpacing.wide,
+  },
+  summaryDistance: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
   },
   questSummaryTitle: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.h4,
+    fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.bold,
-    marginBottom: 2,
-  },
-  metaSpacing: {
-    marginTop: 1,
   },
 
   /* ---------------------------------------------------
@@ -773,13 +784,13 @@ const styles = StyleSheet.create({
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.statSm,
     lineHeight: Typography.lineHeights.statSm,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.tight,
   },
   xpProgressTrack: {
     marginBottom: Spacing.lg,
   },
-  metricsGrid: {
+  metricsRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -804,9 +815,9 @@ const styles = StyleSheet.create({
   metricValue: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
   },
-  metricValueAmber: {
+  metricValueGold: {
     color: Colors.accentReward,
   },
   metricValueLime: {
@@ -838,7 +849,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.md,
     backgroundColor: Colors.accentRewardMuted,
     borderWidth: Borders.hairline,
-    borderColor: "rgba(255, 184, 0, 0.3)",
+    borderColor: Colors.borderReward,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -869,13 +880,13 @@ const styles = StyleSheet.create({
   streakLiveTagText: {
     color: Colors.accentReward,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wide,
   },
   streakValue: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h3,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.snug,
     marginBottom: 2,
   },
@@ -909,12 +920,12 @@ const styles = StyleSheet.create({
     width: "100%",
     marginBottom: Spacing.md,
   },
-  authorityFootnote: {
+  footnoteRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
   },
-  authorityFootnoteText: {
+  footnoteText: {
     color: Colors.textTertiary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.medium,

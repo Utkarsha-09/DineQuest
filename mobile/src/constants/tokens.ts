@@ -1,89 +1,96 @@
 /**
  * DineQuest UI Design System — Tokens
- * Night Mode / Urban Premium (v2.0)
+ * Night Luxe (V2.0)
+ * "Explore. Dine. Discover. Level Up."
  *
  * Authoritative tokens for colors, typography, spacing, radii, borders,
  * elevations, opacity, and animation timing.
  */
 
 export const Colors = {
-  // 1. Surface Hierarchy (Obsidian & Graphite)
-  canvas: '#0A0B0D',
-  surfaceElevated: '#121418',
-  surfaceCard: '#1A1D23',
-  surfaceInteractive: '#242830',
-  surfaceInteractiveHover: '#2E333D',
-  surfaceScrim: 'rgba(10, 11, 13, 0.72)',
-  surfaceTranslucent: 'rgba(18, 20, 24, 0.85)',
+  // 1. Surface Hierarchy (Night Luxe Warm Charcoal & Obsidian)
+  canvas: '#0B0B0A',
+  bgSecondary: '#111110',
+  surfaceCard: '#171715',
+  surfaceElevated: '#1E1E1B',
+  surfaceInteractive: '#1E1E1B',
+  surfaceInteractiveHover: '#262622',
+  surfaceScrim: 'rgba(11, 11, 10, 0.78)',
+  surfaceTranslucent: 'rgba(17, 17, 16, 0.88)',
 
-  // 2. Primary Brand Accent — Electric Lime
-  accentPrimary: '#D4FF00',
-  accentPrimaryPressed: '#B8DE00',
-  accentPrimaryMuted: 'rgba(212, 255, 0, 0.15)',
-  accentPrimaryGlow: 'rgba(212, 255, 0, 0.25)',
+  // 2. Primary Brand Accent — DineQuest Lime (Restrained 5% signal)
+  accentPrimary: '#CFFF3F',
+  accentPrimaryPressed: '#B5E62A',
+  accentPrimaryMuted: 'rgba(207, 255, 63, 0.12)',
+  accentPrimaryGlow: 'rgba(207, 255, 63, 0.20)',
 
-  // 3. Progression & Reward Accent — Telemetry Amber
-  accentReward: '#FFB800',
-  accentRewardPressed: '#E5A600',
-  accentRewardMuted: 'rgba(255, 184, 0, 0.15)',
-  accentRewardGlow: 'rgba(255, 184, 0, 0.28)',
+  // 3. Progression & Reward Accent — Quest Gold
+  accentReward: '#F5B942',
+  accentRewardPressed: '#E0A32E',
+  accentRewardMuted: 'rgba(245, 185, 66, 0.14)',
+  accentRewardGlow: 'rgba(245, 185, 66, 0.24)',
 
-  // 4. Tactical Status Accents
-  accentDanger: '#FF334B',
-  accentDangerMuted: 'rgba(255, 51, 75, 0.15)',
-  accentSuccess: '#00E599',
-  accentSuccessMuted: 'rgba(0, 229, 153, 0.15)',
-  accentInfo: '#00B4D8',
-  accentInfoMuted: 'rgba(0, 180, 216, 0.15)',
+  // 4. Cultural & Botanical Warm Accents
+  accentOlive: '#747A42',
+  accentWarm: '#D8A45E',
 
-  // 5. Typography Hierarchy
-  textPrimary: '#F4F4F2',       // Warm White (AAA Contrast)
-  textSecondary: '#A0A4AB',     // Neutral Silver
-  textTertiary: '#636773',      // Slate Graphite
-  textInverse: '#0A0B0D',       // Dark Charcoal for Lime/White buttons
-  textAccent: '#D4FF00',        // Lime emphasis
-  textReward: '#FFB800',        // Amber emphasis
-  textDanger: '#FF334B',
+  // 5. Semantic Status Accents
+  accentDanger: '#EF4444',
+  accentDangerMuted: 'rgba(239, 68, 68, 0.15)',
+  accentSuccess: '#34D399',
+  accentSuccessMuted: 'rgba(52, 211, 153, 0.15)',
+  accentInfo: '#38BDF8',
+  accentInfoMuted: 'rgba(56, 189, 248, 0.15)',
 
-  // 6. Structural Borders & Dividers
-  borderSubtle: '#232730',
-  borderStrong: '#363C4A',
-  borderAccent: '#D4FF00',
-  borderReward: '#FFB800',
-  borderDanger: '#FF334B',
+  // 6. Typography Colors
+  textPrimary: '#F5F1E8',       // Warm White (AAA Contrast)
+  textSecondary: '#B2AEA4',     // Warm Linen / Silver
+  textTertiary: '#77756F',      // Warm Stone / Muted
+  textMuted: '#77756F',         // Alias for textTertiary
+  textInverse: '#0B0B0A',       // Dark Charcoal for Lime/Gold CTAs
+  textAccent: '#CFFF3F',        // Lime emphasis
+  textReward: '#F5B942',        // Gold emphasis
+  textDanger: '#EF4444',
+
+  // 7. Structural Borders & Dividers (Subtle, refined 1px)
+  borderSubtle: '#262622',
+  borderStrong: '#3D3D36',
+  borderAccent: '#CFFF3F',
+  borderReward: '#F5B942',
+  borderDanger: '#EF4444',
 } as const;
 
 export const Typography = {
   sizes: {
-    display: 36,
-    h1: 28,
-    h2: 22,
-    h3: 18,
-    h4: 15,
+    display: 34,
+    h1: 26,
+    h2: 20,
+    h3: 16,
+    h4: 14,
     bodyLg: 16,
     body: 14,
-    bodySm: 12,
+    bodySm: 13,
     button: 14,
     buttonSm: 12,
     meta: 11,
     stat: 28,
     statSm: 18,
-    micro: 9,
+    micro: 10,
   },
   lineHeights: {
-    display: 42,
-    h1: 34,
-    h2: 28,
-    h3: 24,
+    display: 40,
+    h1: 32,
+    h2: 26,
+    h3: 22,
     h4: 20,
     bodyLg: 24,
     body: 20,
-    bodySm: 17,
+    bodySm: 18,
     button: 18,
-    meta: 15,
+    meta: 14,
     stat: 32,
     statSm: 22,
-    micro: 12,
+    micro: 13,
   },
   weights: {
     regular: '400' as const,
@@ -94,13 +101,13 @@ export const Typography = {
     black: '900' as const,
   },
   letterSpacing: {
-    tightest: -0.8,
-    tight: -0.5,
+    tightest: -0.6,
+    tight: -0.4,
     snug: -0.2,
     normal: 0,
-    wide: 0.5,
-    wider: 1.0,
-    widest: 1.5,
+    wide: 0.4,
+    wider: 0.8,
+    widest: 1.2,
   },
 } as const;
 
@@ -118,10 +125,10 @@ export const Spacing = {
 
 export const Radii = {
   none: 0,
-  sm: 4,
-  md: 8,
-  lg: 12,
-  xl: 16,
+  sm: 6,
+  md: 10,
+  lg: 14,
+  xl: 18,
   full: 9999,
 } as const;
 
@@ -135,38 +142,38 @@ export const Elevation = {
   none: {},
   card: {
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.28,
+    shadowRadius: 6,
+    elevation: 2,
   },
   dropdown: {
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    elevation: 6,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 10,
+    elevation: 4,
   },
   modal: {
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 16 },
-    shadowOpacity: 0.75,
-    shadowRadius: 32,
-    elevation: 12,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.6,
+    shadowRadius: 24,
+    elevation: 8,
   },
   glowLime: {
-    shadowColor: '#D4FF00',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 6,
+    shadowColor: '#CFFF3F',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
+    elevation: 2,
   },
   glowAmber: {
-    shadowColor: '#FFB800',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 6,
+    shadowColor: '#F5B942',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    elevation: 2,
   },
 } as const;
 
@@ -174,7 +181,7 @@ export const Opacity = {
   disabled: 0.4,
   pressed: 0.85,
   muted: 0.65,
-  translucent: 0.85,
+  translucent: 0.88,
 } as const;
 
 export const Timing = {
@@ -195,4 +202,3 @@ export const Tokens = {
 } as const;
 
 export type TokensType = typeof Tokens;
-

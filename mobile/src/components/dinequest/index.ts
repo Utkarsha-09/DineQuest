@@ -13,4 +13,5 @@ export * from './PlayerCard';
 export * from './LeaderboardRow';
 export * from './MissionProgress';
 export * from './RewardCard';
+export * from './PhotoPlate';
 

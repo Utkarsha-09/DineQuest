@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: Spacing.md,
-    borderRadius: Radii.md,
+    borderRadius: Radii.full,
     borderWidth: Borders.hairline,
   },
   chipSelected: {
@@ -101,11 +101,11 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.98 }],
   },
   chipUnselected: {
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceCard,
     borderColor: Colors.borderSubtle,
   },
   chipUnselectedPressed: {
-    backgroundColor: Colors.surfaceInteractiveHover,
+    backgroundColor: Colors.surfaceElevated,
     borderColor: Colors.borderStrong,
   },
   icon: {
@@ -130,10 +130,10 @@ const styles = StyleSheet.create({
     borderRadius: Radii.full,
   },
   countSelected: {
-    backgroundColor: 'rgba(10, 11, 13, 0.2)',
+    backgroundColor: 'rgba(11, 11, 10, 0.2)',
   },
   countUnselected: {
-    backgroundColor: Colors.surfaceCard,
+    backgroundColor: Colors.surfaceElevated,
   },
   countText: {
     fontSize: Typography.sizes.micro,

@@ -22,7 +22,7 @@ import {
   Spacing,
   Typography,
 } from "../constants/tokens";
-import { DineQuestButton, DineQuestCard } from "../components/dinequest";
+import { DineQuestButton } from "../components/dinequest";
 
 export default function RegisterScreen() {
   const router = useRouter();
@@ -34,7 +34,6 @@ export default function RegisterScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Field focus states
   const [focusedField, setFocusedField] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
@@ -50,7 +49,7 @@ export default function RegisterScreen() {
     if (!cleanName || !cleanEmail || !password) {
       Alert.alert(
         "Missing Information",
-        "Please enter your explorer callsign, email, and access key."
+        "Please enter your name, email, and a password."
       );
       return;
     }
@@ -58,15 +57,15 @@ export default function RegisterScreen() {
     if (password.length < 6) {
       Alert.alert(
         "Password Too Short",
-        "Your access key must be at least 6 characters."
+        "Your password must be at least 6 characters."
       );
       return;
     }
 
     if (password !== confirmPassword) {
       Alert.alert(
-        "Keys Do Not Match",
-        "Please ensure both access key fields are identical."
+        "Passwords Don't Match",
+        "Please make sure both password fields are identical."
       );
       return;
     }
@@ -94,11 +93,11 @@ export default function RegisterScreen() {
       }
 
       Alert.alert(
-        "Explorer Commissioned 🎉",
-        "Your DineQuest Explorer profile has been registered. Please sign in to activate your dossier.",
+        "Account Created 🎉",
+        "Your DineQuest profile is ready. Sign in to start exploring.",
         [
           {
-            text: "SIGN IN",
+            text: "Sign In",
             onPress: () => {
               router.replace("/login");
             },
@@ -129,7 +128,7 @@ export default function RegisterScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* ===================================================
-              A. TOP NAVIGATION
+              A. BACK NAVIGATION
           =================================================== */}
           <TouchableOpacity
             style={styles.backButton}
@@ -137,44 +136,33 @@ export default function RegisterScreen() {
             activeOpacity={0.75}
             disabled={loading}
             accessibilityRole="button"
-            accessibilityLabel="Go back to login"
+            accessibilityLabel="Go back to sign in"
           >
             <Ionicons
               name="chevron-back"
               size={20}
               color={Colors.textPrimary}
             />
-            <Text style={styles.backButtonText}>RETURN</Text>
+            <Text style={styles.backButtonText}>Back</Text>
           </TouchableOpacity>
 
           {/* ===================================================
-              B. HEADER BRAND HERO
+              B. HEADER
           =================================================== */}
-          <View style={styles.headerHero}>
-            <View style={styles.badgeRow}>
-              <View style={styles.pulseDot} />
-              <Text style={styles.badgeText}>COMMISSION PROTOCOL</Text>
-            </View>
-
-            <Text style={styles.title}>Create Explorer Profile</Text>
-
+          <View style={styles.header}>
+            <Text style={styles.title}>Create your profile</Text>
             <Text style={styles.subtitle}>
-              Register your credentials to commence real-world urban exploration
-              and unlock mission rewards.
+              Join DineQuest and start earning XP across your city.
             </Text>
           </View>
 
           {/* ===================================================
               C. REGISTRATION FORM
           =================================================== */}
-          <DineQuestCard
-            variant="default"
-            padding="lg"
-            style={styles.formCard}
-          >
-            {/* Callsign / Name */}
+          <View style={styles.formCard}>
+            {/* Full Name */}
             <View style={styles.inputGroup}>
-              <Text style={styles.fieldLabel}>EXPLORER CALLSIGN (NAME)</Text>
+              <Text style={styles.fieldLabel}>FULL NAME</Text>
               <View
                 style={[
                   styles.inputContainer,
@@ -199,13 +187,14 @@ export default function RegisterScreen() {
                   autoCorrect={false}
                   editable={!loading}
                   returnKeyType="next"
+                  accessibilityLabel="Full name"
                 />
               </View>
             </View>
 
             {/* Email */}
             <View style={styles.inputGroup}>
-              <Text style={styles.fieldLabel}>AUTHORITATIVE EMAIL</Text>
+              <Text style={styles.fieldLabel}>EMAIL</Text>
               <View
                 style={[
                   styles.inputContainer,
@@ -231,13 +220,14 @@ export default function RegisterScreen() {
                   autoCorrect={false}
                   editable={!loading}
                   returnKeyType="next"
+                  accessibilityLabel="Email address"
                 />
               </View>
             </View>
 
-            {/* City / Sector */}
+            {/* City */}
             <View style={styles.inputGroup}>
-              <Text style={styles.fieldLabel}>HOME CITY / SECTOR</Text>
+              <Text style={styles.fieldLabel}>YOUR CITY</Text>
               <View
                 style={[
                   styles.inputContainer,
@@ -262,13 +252,14 @@ export default function RegisterScreen() {
                   autoCorrect={false}
                   editable={!loading}
                   returnKeyType="next"
+                  accessibilityLabel="Your city"
                 />
               </View>
             </View>
 
             {/* Password */}
             <View style={styles.inputGroup}>
-              <Text style={styles.fieldLabel}>ACCESS KEY (MIN. 6 CHARACTERS)</Text>
+              <Text style={styles.fieldLabel}>PASSWORD (MIN. 6 CHARACTERS)</Text>
               <View
                 style={[
                   styles.inputContainer,
@@ -276,14 +267,14 @@ export default function RegisterScreen() {
                 ]}
               >
                 <Ionicons
-                  name="key-outline"
+                  name="lock-closed-outline"
                   size={18}
                   color={focusedField === "password" ? Colors.accentPrimary : Colors.textTertiary}
                   style={styles.inputIcon}
                 />
                 <TextInput
                   style={styles.inputField}
-                  placeholder="Create secure access key"
+                  placeholder="Create a password"
                   placeholderTextColor={Colors.textTertiary}
                   value={password}
                   onChangeText={setPassword}
@@ -294,6 +285,7 @@ export default function RegisterScreen() {
                   autoCorrect={false}
                   editable={!loading}
                   returnKeyType="next"
+                  accessibilityLabel="Password"
                 />
                 <TouchableOpacity
                   onPress={() => setShowPassword((prev) => !prev)}
@@ -312,7 +304,7 @@ export default function RegisterScreen() {
 
             {/* Confirm Password */}
             <View style={styles.inputGroup}>
-              <Text style={styles.fieldLabel}>CONFIRM ACCESS KEY</Text>
+              <Text style={styles.fieldLabel}>CONFIRM PASSWORD</Text>
               <View
                 style={[
                   styles.inputContainer,
@@ -320,14 +312,14 @@ export default function RegisterScreen() {
                 ]}
               >
                 <Ionicons
-                  name="shield-checkmark-outline"
+                  name="checkmark-circle-outline"
                   size={18}
                   color={focusedField === "confirmPassword" ? Colors.accentPrimary : Colors.textTertiary}
                   style={styles.inputIcon}
                 />
                 <TextInput
                   style={styles.inputField}
-                  placeholder="Repeat access key"
+                  placeholder="Repeat your password"
                   placeholderTextColor={Colors.textTertiary}
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
@@ -339,37 +331,35 @@ export default function RegisterScreen() {
                   editable={!loading}
                   returnKeyType="done"
                   onSubmitEditing={handleRegister}
+                  accessibilityLabel="Confirm password"
                 />
               </View>
             </View>
 
-            {/* Register Action CTA */}
+            {/* Primary CTA */}
             <DineQuestButton
-              label={loading ? "COMMISSIONING AGENT..." : "COMMISSION EXPLORER →"}
+              label={loading ? "Creating account..." : "CREATE ACCOUNT →"}
               variant="primary"
               size="lg"
-              icon="person-add"
               loading={loading}
               onPress={handleRegister}
               style={styles.registerBtn}
             />
-          </DineQuestCard>
+          </View>
 
           {/* ===================================================
               D. SIGN IN LINK
           =================================================== */}
-          <View style={styles.loginPromptRow}>
-            <Text style={styles.loginPromptText}>
-              Already an active explorer?
-            </Text>
+          <View style={styles.loginRow}>
+            <Text style={styles.loginPrompt}>Already have an account?</Text>
             <TouchableOpacity
               onPress={() => router.replace("/login")}
               disabled={loading}
               style={styles.loginTouch}
               accessibilityRole="button"
-              accessibilityLabel="Sign in with existing account"
+              accessibilityLabel="Sign in to existing account"
             >
-              <Text style={styles.loginLinkText}>SIGN IN →</Text>
+              <Text style={styles.loginLink}>Sign in →</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -393,63 +383,33 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xxl,
   },
 
-  /* ---------------------------------------------------
-     TOP NAVIGATION
-  --------------------------------------------------- */
+  /* Back Button */
   backButton: {
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "flex-start",
     paddingVertical: Spacing.xs,
     paddingRight: Spacing.sm,
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.lg,
   },
   backButtonText: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.buttonSm,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.medium,
     marginLeft: 2,
   },
 
-  /* ---------------------------------------------------
-     HEADER HERO
-  --------------------------------------------------- */
-  headerHero: {
+  /* Header */
+  header: {
     marginBottom: Spacing.lg,
-  },
-  badgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surfaceInteractive,
-    borderRadius: Radii.full,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderSubtle,
-    gap: Spacing.xs,
-    alignSelf: "flex-start",
-    marginBottom: Spacing.sm,
-  },
-  pulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.accentPrimary,
-  },
-  badgeText: {
-    color: Colors.accentPrimary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.widest,
   },
   title: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h1,
     lineHeight: Typography.lineHeights.h1,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.snug,
-    marginBottom: Spacing.xxs,
+    marginBottom: Spacing.xs,
   },
   subtitle: {
     color: Colors.textSecondary,
@@ -458,11 +418,15 @@ const styles = StyleSheet.create({
     maxWidth: 320,
   },
 
-  /* ---------------------------------------------------
-     FORM CARD
-  --------------------------------------------------- */
+  /* Form Card */
   formCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.xl,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.xl,
     marginBottom: Spacing.xl,
+    ...Elevation.card,
   },
   inputGroup: {
     marginBottom: Spacing.md,
@@ -505,27 +469,23 @@ const styles = StyleSheet.create({
     marginTop: Spacing.sm,
   },
 
-  /* ---------------------------------------------------
-     FOOTER LINKS
-  --------------------------------------------------- */
-  loginPromptRow: {
+  /* Footer Links */
+  loginRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: Spacing.xs,
-    marginBottom: Spacing.lg,
   },
-  loginPromptText: {
+  loginPrompt: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
   },
   loginTouch: {
     paddingVertical: Spacing.xxs,
   },
-  loginLinkText: {
+  loginLink: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontWeight: Typography.weights.semiBold,
   },
 });

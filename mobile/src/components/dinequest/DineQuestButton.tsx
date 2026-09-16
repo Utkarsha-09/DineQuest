@@ -185,12 +185,12 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
   },
   sizeMd: {
-    minHeight: 48,
+    minHeight: 46,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
   },
   sizeLg: {
-    minHeight: 54,
+    minHeight: 52,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.md,
   },
@@ -204,20 +204,21 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.985 }],
   },
   secondary: {
-    backgroundColor: Colors.surfaceCard,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderStrong,
   },
   secondaryPressed: {
-    backgroundColor: Colors.surfaceInteractive,
-    borderColor: Colors.borderAccent,
+    backgroundColor: Colors.surfaceInteractiveHover,
+    borderColor: Colors.borderStrong,
+    transform: [{ scale: 0.985 }],
   },
   ghost: {
     backgroundColor: 'transparent',
     borderWidth: 0,
   },
   ghostPressed: {
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceElevated,
   },
   danger: {
     backgroundColor: Colors.accentDangerMuted,
@@ -225,17 +226,16 @@ const styles = StyleSheet.create({
     borderColor: Colors.borderDanger,
   },
   dangerPressed: {
-    backgroundColor: 'rgba(255, 51, 75, 0.25)',
+    backgroundColor: 'rgba(239, 68, 68, 0.25)',
   },
   disabled: {
     opacity: Opacity.disabled,
   },
   // Typography
   baseText: {
-    fontWeight: Typography.weights.extraBold,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.normal,
     textAlign: 'center',
-    textTransform: 'uppercase',
   },
   textSm: {
     fontSize: Typography.sizes.buttonSm,

@@ -4,6 +4,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -19,10 +20,7 @@ import {
 import {
   DineQuestButton,
   DineQuestCard,
-  MissionProgress,
-  MissionStep,
   QuestMeta,
-  SectionHeader,
 } from "../components/dinequest";
 
 export default function ActiveQuest() {
@@ -57,20 +55,25 @@ export default function ActiveQuest() {
   const venueTitle = String(venueName || questTitle);
   const venueAddress = String(address || "Venue coordinates active");
 
-  const missionSteps: MissionStep[] = [
+  const steps = [
     {
       id: "step-1",
-      label: `Navigate to ${venueTitle}`,
+      title: `Arrive at ${venueTitle}`,
+      description: "Navigate to the venue in the city",
       isCompleted: true,
+      isActive: false,
     },
     {
       id: "step-2",
-      label: "Engage in the featured activity or order",
+      title: "Enjoy the experience",
+      description: "Sample the food, drinks, or ambiance",
       isCompleted: true,
+      isActive: false,
     },
     {
       id: "step-3",
-      label: "Scan official partner QR code to verify",
+      title: "Scan QR code to check in",
+      description: "Locate the official DineQuest QR code to claim your rewards",
       isCompleted: false,
       isActive: true,
     },
@@ -98,137 +101,190 @@ export default function ActiveQuest() {
         contentContainerStyle={styles.contentContainer}
       >
         {/* ===================================================
-            A. TOP STATUS & NAVIGATION BAR
+            A. TOP NAVIGATION & STATUS BAR
         =================================================== */}
         <View style={styles.topNav}>
-          <DineQuestButton
-            label="‹ RETURN"
-            variant="ghost"
-            size="sm"
+          <TouchableOpacity
+            style={styles.backButton}
+            activeOpacity={0.7}
             onPress={() => router.back()}
-            style={styles.backBtn}
-          />
-          <View style={styles.activePill}>
+          >
+            <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
+            <Text style={styles.backText}>Back</Text>
+          </TouchableOpacity>
+
+          <View style={styles.statusPill}>
             <View style={styles.pulseDot} />
-            <Text style={styles.activePillText}>TACTICAL MISSION ACTIVE</Text>
+            <Text style={styles.statusPillText}>QUEST IN PROGRESS</Text>
           </View>
         </View>
 
         {/* ===================================================
-            B. MISSION HUD HEADER CARD
+            B. QUEST CARD
         =================================================== */}
-        <View style={styles.missionHeaderCard}>
-          <View style={styles.headerTopRow}>
-            <View style={styles.iconCircle}>
+        <View style={styles.questCard}>
+          <View style={styles.questCardHeader}>
+            <View style={styles.iconBox}>
               <Text style={styles.iconEmoji}>{icon}</Text>
             </View>
             <View style={styles.xpBadge}>
-              <Ionicons name="flash" size={14} color={Colors.accentReward} />
-              <Text style={styles.xpBadgeText}>+{questXP} XP ON COMPLETION</Text>
+              <Ionicons name="sparkles" size={14} color={Colors.accentReward} />
+              <Text style={styles.xpBadgeText}>+{questXP} XP</Text>
             </View>
           </View>
 
-          <QuestMeta
-            category={questCategory}
-            distance={questDistance}
-            size="md"
-            style={styles.metaRow}
-          />
+          <View style={styles.metaRow}>
+            <View style={styles.categoryPill}>
+              <Text style={styles.categoryText}>{questCategory.toUpperCase()}</Text>
+            </View>
+            {questDistance ? (
+              <View style={styles.distanceBadge}>
+                <Ionicons name="navigate-outline" size={12} color={Colors.textSecondary} />
+                <Text style={styles.distanceText}>{questDistance}</Text>
+              </View>
+            ) : null}
+          </View>
 
-          <Text style={styles.missionTitle}>{questTitle}</Text>
+          <Text style={styles.questTitle}>{questTitle}</Text>
 
           <View style={styles.venueRow}>
-            <Ionicons name="location-sharp" size={14} color={Colors.accentPrimary} />
-            <Text style={styles.venueText} numberOfLines={1}>
+            <Ionicons name="location-sharp" size={15} color={Colors.accentPrimary} />
+            <Text style={styles.venueName} numberOfLines={1}>
               {venueTitle}
             </Text>
           </View>
         </View>
 
         {/* ===================================================
-            C. CURRENT OPERATIONAL OBJECTIVE
+            C. CURRENT STEP ACTION CARD
         =================================================== */}
-        <DineQuestCard variant="accent" padding="lg" style={styles.objectiveCard}>
-          <View style={styles.objectiveHeaderRow}>
-            <View style={styles.radarIconBox}>
-              <Ionicons name="scan-circle" size={24} color={Colors.accentPrimary} />
+        <View style={styles.actionCard}>
+          <View style={styles.actionCardTop}>
+            <View style={styles.actionIconBox}>
+              <Ionicons name="qr-code" size={24} color={Colors.accentPrimary} />
             </View>
-            <View style={styles.objectiveHeaderDetails}>
-              <Text style={styles.objectivePretitle}>CURRENT DIRECTIVE</Text>
-              <Text style={styles.objectiveTitle}>SCAN PARTNER QR CHECKPOINT</Text>
+            <View style={styles.actionMeta}>
+              <Text style={styles.actionStepLabel}>CURRENT STEP</Text>
+              <Text style={styles.actionTitle}>Scan QR Code at Venue</Text>
             </View>
           </View>
 
-          <Text style={styles.objectiveInstruction}>
-            You have arrived at the mission zone. Locate the official DineQuest QR code
-            displayed at the venue counter or service desk to transmit verification.
+          <Text style={styles.actionDescription}>
+            You have arrived! Locate the official DineQuest QR code displayed at the
+            counter, table, or reception to complete your check-in.
           </Text>
 
           <DineQuestButton
-            label="LAUNCH QR SCANNER →"
+            label="SCAN QUEST →"
             variant="primary"
             size="lg"
             icon="qr-code"
             onPress={handleOpenScanner}
-            style={styles.scannerCTA}
-          />
-        </DineQuestCard>
-
-        {/* ===================================================
-            D. MISSION STEP PROGRESSION
-        =================================================== */}
-        <View style={styles.sectionBlock}>
-          <SectionHeader
-            title="Mission Execution Telemetry"
-            subtitle="Real-time objective tracking"
-          />
-
-          <MissionProgress
-            status="active"
-            venueName={venueTitle}
-            distance={questDistance}
-            targetXP={questXP}
-            steps={missionSteps}
+            style={styles.scanButton}
           />
         </View>
 
         {/* ===================================================
-            E. SESSION TELEMETRY DOSSIER
+            D. STEP PROGRESSION
         =================================================== */}
-        <DineQuestCard variant="default" padding="lg" style={styles.telemetryDossier}>
-          <View style={styles.telemetryRow}>
-            <Text style={styles.telemetryKey}>SESSION STATUS</Text>
-            <View style={styles.statusOnlineTag}>
-              <View style={styles.miniGreenDot} />
-              <Text style={styles.statusOnlineText}>ACTIVE / EN ROUTE</Text>
-            </View>
+        <View style={styles.sectionBlock}>
+          <Text style={styles.sectionTitle}>Quest Steps</Text>
+          <Text style={styles.sectionSubtitle}>
+            Complete every step to level up and earn rewards
+          </Text>
+
+          <View style={styles.stepsCard}>
+            {steps.map((step, index) => {
+              const isLast = index === steps.length - 1;
+
+              return (
+                <View key={step.id} style={styles.stepRow}>
+                  {/* Step Indicator and Track */}
+                  <View style={styles.stepTrackCol}>
+                    <View
+                      style={[
+                        styles.stepNode,
+                        step.isCompleted && styles.stepNodeCompleted,
+                        step.isActive && styles.stepNodeActive,
+                      ]}
+                    >
+                      {step.isCompleted ? (
+                        <Ionicons name="checkmark" size={13} color={Colors.canvas} />
+                      ) : step.isActive ? (
+                        <View style={styles.activeDot} />
+                      ) : (
+                        <Text style={styles.stepNumber}>{index + 1}</Text>
+                      )}
+                    </View>
+
+                    {!isLast && (
+                      <View
+                        style={[
+                          styles.connectorLine,
+                          step.isCompleted && styles.connectorCompleted,
+                        ]}
+                      />
+                    )}
+                  </View>
+
+                  {/* Step Content */}
+                  <View style={styles.stepContentCol}>
+                    <Text
+                      style={[
+                        styles.stepItemTitle,
+                        step.isCompleted && styles.stepItemTitleDone,
+                        step.isActive && styles.stepItemTitleActive,
+                      ]}
+                    >
+                      {step.title}
+                    </Text>
+                    <Text style={styles.stepItemDesc}>{step.description}</Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* ===================================================
+            E. VENUE & SESSION DETAILS
+        =================================================== */}
+        <DineQuestCard variant="default" padding="lg" style={styles.detailsCard}>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>VENUE ADDRESS</Text>
+            <Text style={styles.detailValue}>{venueAddress}</Text>
           </View>
 
-          <View style={styles.dossierDivider} />
+          <View style={styles.divider} />
 
-          <View style={styles.telemetryRow}>
-            <Text style={styles.telemetryKey}>VENUE ADDRESS</Text>
-            <Text style={styles.telemetryVal}>{venueAddress}</Text>
+          <View style={styles.detailRow}>
+            <Text style={styles.detailLabel}>QUEST STATUS</Text>
+            <View style={styles.statusOnlineTag}>
+              <View style={styles.greenDot} />
+              <Text style={styles.statusOnlineText}>Active Check-In</Text>
+            </View>
           </View>
 
           {sessionId ? (
             <>
-              <View style={styles.dossierDivider} />
-              <View style={styles.telemetryRow}>
-                <Text style={styles.telemetryKey}>SESSION IDENTIFIER</Text>
-                <Text style={styles.telemetryCode}>#{String(sessionId).slice(-8).toUpperCase()}</Text>
+              <View style={styles.divider} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>SESSION ID</Text>
+                <Text style={styles.sessionCode}>
+                  #{String(sessionId).slice(-8).toUpperCase()}
+                </Text>
               </View>
             </>
           ) : null}
         </DineQuestCard>
 
-        {/* Secondary Back Link */}
+        {/* Secondary Navigation */}
         <DineQuestButton
-          label="KEEP MISSION ACTIVE & RETURN"
+          label="KEEP QUEST ACTIVE & RETURN"
           variant="ghost"
           size="sm"
           onPress={() => router.back()}
-          style={styles.suspendBtn}
+          style={styles.returnBtn}
         />
       </ScrollView>
     </SafeAreaView>
@@ -242,28 +298,39 @@ const styles = StyleSheet.create({
   },
   contentContainer: {
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.xs,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.huge,
   },
+
+  /* Top Navigation */
   topNav: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.lg,
   },
-  backBtn: {
-    paddingHorizontal: 0,
+  backButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: Spacing.xs,
+    paddingRight: Spacing.sm,
+    gap: 2,
   },
-  activePill: {
+  backText: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.medium,
+  },
+  statusPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
     paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
-    backgroundColor: Colors.surfaceInteractive,
-    borderRadius: Radii.sm,
+    paddingVertical: Spacing.xxs,
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: Radii.full,
     borderWidth: Borders.hairline,
-    borderColor: Colors.accentPrimary,
+    borderColor: Colors.borderSubtle,
   },
   pulseDot: {
     width: 6,
@@ -271,13 +338,15 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: Colors.accentPrimary,
   },
-  activePillText: {
+  statusPillText: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wider,
   },
-  missionHeaderCard: {
+
+  /* Quest Card */
+  questCard: {
     backgroundColor: Colors.surfaceCard,
     borderRadius: Radii.xl,
     borderWidth: Borders.hairline,
@@ -286,50 +355,75 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
     ...Elevation.card,
   },
-  headerTopRow: {
+  questCardHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: Spacing.md,
   },
-  iconCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: Radii.md,
+  iconBox: {
+    width: 52,
+    height: 52,
+    borderRadius: Radii.lg,
     backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
-    borderColor: Colors.borderStrong,
+    borderColor: Colors.borderSubtle,
     alignItems: "center",
     justifyContent: "center",
   },
   iconEmoji: {
-    fontSize: 28,
+    fontSize: 26,
   },
   xpBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xxs,
-    backgroundColor: "rgba(255, 184, 0, 0.15)",
+    backgroundColor: Colors.accentRewardMuted,
     borderWidth: Borders.hairline,
-    borderColor: "rgba(255, 184, 0, 0.4)",
+    borderColor: Colors.borderReward,
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
-    borderRadius: Radii.sm,
+    borderRadius: Radii.full,
   },
   xpBadgeText: {
     color: Colors.accentReward,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wider,
+    fontSize: Typography.sizes.buttonSm,
+    fontWeight: Typography.weights.bold,
   },
   metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
     marginBottom: Spacing.sm,
   },
-  missionTitle: {
+  categoryPill: {
+    backgroundColor: Colors.surfaceElevated,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+  },
+  categoryText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
+  },
+  distanceBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  distanceText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+  },
+  questTitle: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h2,
     lineHeight: Typography.lineHeights.h2,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.snug,
     marginBottom: Spacing.xs,
   },
@@ -338,89 +432,194 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.xs,
   },
-  venueText: {
+  venueName: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.medium,
   },
-  objectiveCard: {
+
+  /* Current Step Hero Card */
+  actionCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+    borderColor: "rgba(207, 255, 63, 0.3)",
+    padding: Spacing.xl,
     marginBottom: Spacing.xl,
+    ...Elevation.card,
   },
-  objectiveHeaderRow: {
+  actionCardTop: {
     flexDirection: "row",
     alignItems: "center",
     marginBottom: Spacing.md,
+    gap: Spacing.md,
   },
-  radarIconBox: {
-    width: 44,
-    height: 44,
+  actionIconBox: {
+    width: 46,
+    height: 46,
     borderRadius: Radii.md,
-    backgroundColor: "rgba(212, 255, 0, 0.12)",
+    backgroundColor: Colors.accentPrimaryMuted,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderAccent,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: Spacing.md,
   },
-  objectiveHeaderDetails: {
+  actionMeta: {
     flex: 1,
   },
-  objectivePretitle: {
+  actionStepLabel: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.black,
     letterSpacing: Typography.letterSpacing.widest,
+    marginBottom: 2,
   },
-  objectiveTitle: {
+  actionTitle: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.h4,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wide,
-    marginTop: 2,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.snug,
   },
-  objectiveInstruction: {
+  actionDescription: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.body,
     lineHeight: Typography.lineHeights.body,
     marginBottom: Spacing.lg,
   },
-  scannerCTA: {
+  scanButton: {
     width: "100%",
   },
+
+  /* Step Progression */
   sectionBlock: {
     marginBottom: Spacing.xl,
   },
-  telemetryDossier: {
+  sectionTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginBottom: 2,
+  },
+  sectionSubtitle: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.meta,
+    lineHeight: Typography.lineHeights.meta,
+    marginBottom: Spacing.md,
+  },
+  stepsCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.lg,
+  },
+  stepRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+  },
+  stepTrackCol: {
+    alignItems: "center",
+    width: 28,
+    marginRight: Spacing.md,
+  },
+  stepNode: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepNodeCompleted: {
+    backgroundColor: Colors.accentSuccess,
+    borderColor: Colors.accentSuccess,
+  },
+  stepNodeActive: {
+    backgroundColor: Colors.accentPrimaryMuted,
+    borderColor: Colors.accentPrimary,
+    borderWidth: 1.5,
+  },
+  activeDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.accentPrimary,
+  },
+  stepNumber: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+  },
+  connectorLine: {
+    width: 2,
+    height: 38,
+    backgroundColor: Colors.borderSubtle,
+    marginVertical: 4,
+  },
+  connectorCompleted: {
+    backgroundColor: Colors.accentSuccess,
+  },
+  stepContentCol: {
+    flex: 1,
+    paddingTop: 1,
+    paddingBottom: Spacing.md,
+  },
+  stepItemTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.semiBold,
+    marginBottom: 2,
+  },
+  stepItemTitleDone: {
+    color: Colors.textSecondary,
+  },
+  stepItemTitleActive: {
+    color: Colors.textPrimary,
+    fontWeight: Typography.weights.bold,
+  },
+  stepItemDesc: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.meta,
+    lineHeight: Typography.lineHeights.meta,
+  },
+
+  /* Details Card */
+  detailsCard: {
     marginBottom: Spacing.lg,
   },
-  telemetryRow: {
+  detailRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  telemetryKey: {
+  detailLabel: {
     color: Colors.textTertiary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wider,
   },
-  telemetryVal: {
+  detailValue: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.bold,
-    maxWidth: 180,
+    fontWeight: Typography.weights.medium,
+    maxWidth: 200,
     textAlign: "right",
   },
-  telemetryCode: {
-    color: Colors.accentPrimary,
+  sessionCode: {
+    color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.black,
     fontFamily: "monospace",
+    fontWeight: Typography.weights.semiBold,
   },
   statusOnlineTag: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
   },
-  miniGreenDot: {
+  greenDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
@@ -428,16 +627,15 @@ const styles = StyleSheet.create({
   },
   statusOnlineText: {
     color: Colors.accentSuccess,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.semiBold,
   },
-  dossierDivider: {
+  divider: {
     height: 1,
     backgroundColor: Colors.borderSubtle,
     marginVertical: Spacing.md,
   },
-  suspendBtn: {
+  returnBtn: {
     alignSelf: "center",
     marginTop: Spacing.xs,
   },

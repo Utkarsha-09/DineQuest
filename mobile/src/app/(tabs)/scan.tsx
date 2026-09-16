@@ -27,7 +27,6 @@ import {
 import {
   DineQuestButton,
   DineQuestCard,
-  QuestMeta,
 } from "../../components/dinequest";
 
 export default function ScanScreen() {
@@ -36,7 +35,7 @@ export default function ScanScreen() {
   const {
     id = "",
     sessionId = "",
-    title = "Quest Verification",
+    title = "Quest Check-In",
     category = "Adventure",
     xp = "100",
     distance = "0 km",
@@ -80,13 +79,20 @@ export default function ScanScreen() {
       setScanned(true);
 
       Alert.alert(
-        "Quest Session Error",
-        "This quest session is missing. Please start the quest again.",
+        "Active Quest Required",
+        "Please select and start a quest before scanning the QR code.",
         [
           {
-            text: "Go Back",
+            text: "Go to Explore",
             onPress: () => {
-              router.back();
+              router.push("/explore");
+            },
+          },
+          {
+            text: "Cancel",
+            style: "cancel",
+            onPress: () => {
+              setScanned(false);
             },
           },
         ]
@@ -136,9 +142,9 @@ export default function ScanScreen() {
         },
       });
     } catch (error) {
-      console.error("Quest completion error:", error);
+      console.error("Quest verification error:", error);
 
-      let message = "Unable to verify the quest. Please try again.";
+      let message = "Unable to verify the check-in. Please make sure you are scanning the official QR code at this venue.";
 
       if (error instanceof Error) {
         message = error.message;
@@ -146,7 +152,7 @@ export default function ScanScreen() {
 
       setVerifying(false);
 
-      Alert.alert("Quest Verification Failed", message, [
+      Alert.alert("Couldn't Verify Check-In", message, [
         {
           text: "Try Again",
           onPress: () => {
@@ -172,9 +178,9 @@ export default function ScanScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={Colors.accentPrimary} />
-          <Text style={styles.loadingTitle}>INITIALIZING OPTICAL SENSORS</Text>
+          <Text style={styles.loadingTitle}>Setting Up Camera</Text>
           <Text style={styles.loadingSubtitle}>
-            Calibrating camera feed for QR verification...
+            Preparing scanner for quest check-in...
           </Text>
         </View>
       </SafeAreaView>
@@ -193,24 +199,24 @@ export default function ScanScreen() {
               <Ionicons name="camera" size={38} color={Colors.accentPrimary} />
             </View>
 
-            <Text style={styles.permissionTag}>OPTICAL SENSOR REQUIRED</Text>
+            <Text style={styles.permissionTag}>CAMERA PERMISSION</Text>
             <Text style={styles.permissionHeading}>Enable Camera Access</Text>
             <Text style={styles.permissionDescription}>
-              DineQuest requires camera access to optically scan partner QR codes at
-              venues and verify your quest completion telemetry.
+              DineQuest needs camera access to scan QR codes at venues and verify your
+              quest check-in.
             </Text>
 
             <DineQuestButton
-              label="GRANT CAMERA ACCESS"
+              label="ENABLE CAMERA"
               variant="primary"
               size="lg"
-              icon="shield-checkmark"
+              icon="camera"
               onPress={requestPermission}
               style={styles.permissionActionBtn}
             />
 
             <DineQuestButton
-              label="‹ RETURN TO EXPLORE"
+              label="GO BACK"
               variant="ghost"
               size="md"
               onPress={() => router.back()}
@@ -223,37 +229,23 @@ export default function ScanScreen() {
   }
 
   /* ===================================================
-     3. TACTICAL CAMERA VIEWER & SCANNER
+     3. NIGHT LUXE CAMERA VIEWER & SCANNER
   =================================================== */
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.container}>
-        {/* TOP BAR: RETURN + TACTICAL STATUS + TORCH TOGGLE */}
-        <View style={styles.topHudBar}>
+        {/* TOP BAR: BACK + TITLE + TORCH TOGGLE */}
+        <View style={styles.topBar}>
           <TouchableOpacity
-            style={styles.backTouch}
-            activeOpacity={0.75}
+            style={styles.backButton}
+            activeOpacity={0.7}
             onPress={() => router.back()}
           >
             <Ionicons name="chevron-back" size={20} color={Colors.textPrimary} />
-            <Text style={styles.backLabel}>RETURN</Text>
+            <Text style={styles.backLabel}>Back</Text>
           </TouchableOpacity>
 
-          <View style={styles.telemetryStatusPill}>
-            <View
-              style={[
-                styles.telemetryPulseDot,
-                verifying ? styles.pulseDotVerifying : undefined,
-              ]}
-            />
-            <Text style={styles.telemetryStatusText}>
-              {verifying
-                ? "PROCESSING"
-                : cameraReady
-                ? "OPTICAL SENSORS ACTIVE"
-                : "WARMING UP"}
-            </Text>
-          </View>
+          <Text style={styles.headerTitle}>SCAN QUEST</Text>
 
           <TouchableOpacity
             style={[
@@ -272,64 +264,52 @@ export default function ScanScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* ACTIVE MISSION SUMMARY CARD */}
+        {/* ACTIVE QUEST CONTEXT CARD */}
         {hasActiveSession ? (
-          <DineQuestCard
-            variant="default"
-            padding="md"
-            style={styles.missionSummaryCard}
-          >
-            <View style={styles.missionCardInner}>
+          <View style={styles.questSummaryCard}>
+            <View style={styles.questSummaryInner}>
               <View style={styles.questIconBox}>
                 <Text style={styles.questIconEmoji}>{icon}</Text>
               </View>
 
-              <View style={styles.questCardMeta}>
-                <View style={styles.cardHeaderLine}>
-                  <Text style={styles.targetLabel}>TARGET VERIFICATION</Text>
-                  <View style={styles.xpTag}>
-                    <Ionicons
-                      name="flash"
-                      size={12}
-                      color={Colors.accentReward}
-                    />
-                    <Text style={styles.xpTagText}>+{questXP} XP</Text>
+              <View style={styles.questMetaCol}>
+                <View style={styles.questMetaTop}>
+                  <Text style={styles.targetLabel}>ACTIVE QUEST</Text>
+                  <View style={styles.xpPill}>
+                    <Ionicons name="sparkles" size={11} color={Colors.accentReward} />
+                    <Text style={styles.xpText}>+{questXP} XP</Text>
                   </View>
                 </View>
 
-                <Text style={styles.missionCardTitle} numberOfLines={1}>
+                <Text style={styles.questName} numberOfLines={1}>
                   {questTitle}
                 </Text>
 
-                <QuestMeta
-                  category={questCategory}
-                  distance={questDistance}
-                  size="sm"
-                  style={styles.metaRow}
-                />
+                <View style={styles.questSubRow}>
+                  <View style={styles.categoryPill}>
+                    <Text style={styles.categoryText}>{questCategory.toUpperCase()}</Text>
+                  </View>
+                  {questDistance ? (
+                    <Text style={styles.questDistance}>{questDistance}</Text>
+                  ) : null}
+                </View>
               </View>
             </View>
-          </DineQuestCard>
+          </View>
         ) : (
-          <DineQuestCard
-            variant="default"
-            padding="md"
-            style={styles.missionSummaryCard}
-          >
-            <View style={styles.standbyRow}>
-              <Ionicons
-                name="information-circle-outline"
-                size={22}
-                color={Colors.accentPrimary}
-              />
-              <View style={styles.standbyTextCol}>
-                <Text style={styles.standbyTitle}>STANDBY SCANNER MODE</Text>
-                <Text style={styles.standbySubtitle}>
-                  Select and start a mission first to claim rewards upon scan.
-                </Text>
-              </View>
+          <View style={styles.standbyCard}>
+            <Ionicons
+              name="information-circle-outline"
+              size={20}
+              color={Colors.accentPrimary}
+            />
+            <View style={styles.standbyTextCol}>
+              <Text style={styles.standbyTitle}>NO ACTIVE QUEST</Text>
+              <Text style={styles.standbySubtitle}>
+                Select a quest first to earn XP and claim rewards.
+              </Text>
             </View>
-          </DineQuestCard>
+          </View>
         )}
 
         {/* CAMERA SCANNER VIEWFINDER */}
@@ -348,62 +328,48 @@ export default function ScanScreen() {
               onCameraReady={() => setCameraReady(true)}
             />
 
-            {/* TACTICAL RETICLE CORNERS (ELECTRIC LIME) */}
+            {/* MINIMAL LIME CORNER RETICLES */}
             <View style={[styles.corner, styles.topLeft]} />
             <View style={[styles.corner, styles.topRight]} />
             <View style={[styles.corner, styles.bottomLeft]} />
             <View style={[styles.corner, styles.bottomRight]} />
 
-            {/* RETICLE CENTER CROSSHAIRS */}
-            <View style={styles.crosshairH} />
-            <View style={styles.crosshairV} />
-
-            {/* STATUS BADGE IN VIEWFINDER */}
-            <View style={styles.reticleStatusBanner}>
+            {/* STATUS BANNER IN VIEWFINDER */}
+            <View style={styles.reticleBanner}>
               {verifying ? (
                 <View style={styles.verifyingRow}>
-                  <ActivityIndicator
-                    size="small"
-                    color={Colors.accentPrimary}
-                  />
-                  <Text style={styles.reticleBannerText}>
-                    VERIFYING TELEMETRY...
-                  </Text>
+                  <ActivityIndicator size="small" color={Colors.accentPrimary} />
+                  <Text style={styles.bannerText}>Verifying check-in...</Text>
                 </View>
               ) : (
-                <Text style={styles.reticleBannerText}>
+                <Text style={styles.bannerText}>
                   {cameraReady
                     ? scanned
-                      ? "TRANSMISSION PAUSED"
-                      : "ALIGN QR CODE WITHIN FRAME"
-                    : "STARTING OPTICAL FEED..."}
+                      ? "Processing scan..."
+                      : "Point camera at DineQuest QR code"
+                    : "Starting camera..."}
                 </Text>
               )}
             </View>
           </View>
         </View>
 
-        {/* BOTTOM HUD FOOTER & SECURITY BADGE */}
+        {/* BOTTOM HELPER SECTION */}
         <View style={styles.footerSection}>
           <Text style={styles.instructionPrompt}>
-            Aim your optical scanner at the official DineQuest QR code displayed at
-            the partner venue.
+            Scan the QR code displayed at the venue counter, table, or reception.
           </Text>
 
           <View style={styles.securitySeal}>
             <Ionicons
               name="shield-checkmark"
-              size={14}
+              size={13}
               color={Colors.accentPrimary}
             />
             <Text style={styles.securitySealText}>
-              Authoritative server-side verification enabled
+              Verified DineQuest Check-In
             </Text>
           </View>
-
-          <Text style={styles.securityNotice}>
-            Telemetry is validated securely against the DineQuest verification engine.
-          </Text>
         </View>
       </View>
     </SafeAreaView>
@@ -418,64 +384,41 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.xs,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.md,
   },
 
-  /* ---------------------------------------------------
-     TOP HUD BAR
-  --------------------------------------------------- */
-  topHudBar: {
+  /* Top Navigation Bar */
+  topBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: Spacing.sm,
+    marginBottom: Spacing.md,
     height: 44,
   },
-  backTouch: {
+  backButton: {
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: Spacing.xs,
     paddingRight: Spacing.sm,
+    gap: 2,
   },
   backLabel: {
     color: Colors.textPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.medium,
+  },
+  headerTitle: {
+    color: Colors.textPrimary,
     fontSize: Typography.sizes.buttonSm,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
-    marginLeft: 2,
-  },
-  telemetryStatusPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: Colors.surfaceInteractive,
-    borderRadius: Radii.full,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.xs,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderSubtle,
-    gap: Spacing.xs,
-  },
-  telemetryPulseDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: Colors.accentPrimary,
-  },
-  pulseDotVerifying: {
-    backgroundColor: Colors.accentReward,
-  },
-  telemetryStatusText: {
-    color: Colors.textSecondary,
-    fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wider,
   },
   torchButton: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: Radii.md,
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     alignItems: "center",
@@ -486,20 +429,24 @@ const styles = StyleSheet.create({
     borderColor: Colors.accentPrimary,
   },
 
-  /* ---------------------------------------------------
-     MISSION SUMMARY CARD
-  --------------------------------------------------- */
-  missionSummaryCard: {
-    marginBottom: Spacing.md,
+  /* Active Quest Summary Card */
+  questSummaryCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm,
+    ...Elevation.card,
   },
-  missionCardInner: {
+  questSummaryInner: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.md,
   },
   questIconBox: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
     borderRadius: Radii.md,
     backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
@@ -508,12 +455,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   questIconEmoji: {
-    fontSize: 24,
+    fontSize: 22,
   },
-  questCardMeta: {
+  questMetaCol: {
     flex: 1,
   },
-  cardHeaderLine: {
+  questMetaTop: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -525,35 +472,62 @@ const styles = StyleSheet.create({
     fontWeight: Typography.weights.black,
     letterSpacing: Typography.letterSpacing.wider,
   },
-  xpTag: {
+  xpPill: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 3,
     backgroundColor: Colors.accentRewardMuted,
     paddingHorizontal: Spacing.xs,
     paddingVertical: 2,
-    borderRadius: Radii.sm,
-    gap: 3,
+    borderRadius: Radii.full,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderReward,
   },
-  xpTagText: {
+  xpText: {
     color: Colors.accentReward,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wide,
-  },
-  missionCardTitle: {
-    color: Colors.textPrimary,
-    fontSize: Typography.sizes.h4,
     fontWeight: Typography.weights.bold,
-    marginBottom: 3,
   },
-  metaRow: {
-    marginTop: 1,
+  questName: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
+    marginBottom: 4,
   },
-
-  /* STANDBY FALLBACK */
-  standbyRow: {
+  questSubRow: {
     flexDirection: "row",
     alignItems: "center",
+    gap: Spacing.xs,
+  },
+  categoryPill: {
+    backgroundColor: Colors.surfaceElevated,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+  },
+  categoryText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
+  },
+  questDistance: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+  },
+
+  /* Standby Card */
+  standbyCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.md,
+    marginBottom: Spacing.sm,
     gap: Spacing.md,
   },
   standbyTextCol: {
@@ -561,7 +535,7 @@ const styles = StyleSheet.create({
   },
   standbyTitle: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.bodySm,
+    fontSize: Typography.sizes.buttonSm,
     fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.wide,
     marginBottom: 2,
@@ -569,12 +543,9 @@ const styles = StyleSheet.create({
   standbySubtitle: {
     color: Colors.textTertiary,
     fontSize: Typography.sizes.meta,
-    lineHeight: Typography.lineHeights.meta,
   },
 
-  /* ---------------------------------------------------
-     CAMERA VIEWPORT & RETICLE
-  --------------------------------------------------- */
+  /* Camera Viewport */
   viewportContainer: {
     flex: 1,
     alignItems: "center",
@@ -582,8 +553,8 @@ const styles = StyleSheet.create({
     marginVertical: Spacing.xs,
   },
   scannerFrame: {
-    width: 270,
-    height: 270,
+    width: 280,
+    height: 280,
     borderRadius: Radii.xl,
     backgroundColor: Colors.surfaceElevated,
     borderWidth: Borders.hairline,
@@ -597,11 +568,11 @@ const styles = StyleSheet.create({
     height: "100%",
   },
 
-  /* TACTICAL RETICLE CORNERS */
+  /* Lime Corner Reticles */
   corner: {
     position: "absolute",
-    width: 34,
-    height: 34,
+    width: 32,
+    height: 32,
     borderColor: Colors.accentPrimary,
     zIndex: 10,
   },
@@ -634,38 +605,18 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: Radii.sm,
   },
 
-  /* CROSSHAIR WATERMARKS */
-  crosshairH: {
+  /* Viewfinder Status Banner */
+  reticleBanner: {
     position: "absolute",
-    top: "50%",
-    left: "42%",
-    width: "16%",
-    height: 1,
-    backgroundColor: "rgba(212, 255, 0, 0.3)",
-    zIndex: 9,
-  },
-  crosshairV: {
-    position: "absolute",
-    top: "42%",
-    left: "50%",
-    width: 1,
-    height: "16%",
-    backgroundColor: "rgba(212, 255, 0, 0.3)",
-    zIndex: 9,
-  },
-
-  /* RETICLE STATUS BANNER */
-  reticleStatusBanner: {
-    position: "absolute",
-    bottom: 18,
+    bottom: 16,
     left: 14,
     right: 14,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: Colors.surfaceScrim,
-    paddingHorizontal: Spacing.sm,
+    backgroundColor: "rgba(11, 11, 10, 0.85)",
+    paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
-    borderRadius: Radii.sm,
+    borderRadius: Radii.md,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     zIndex: 10,
@@ -675,16 +626,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.xs,
   },
-  reticleBannerText: {
+  bannerText: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wider,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.medium,
   },
 
-  /* ---------------------------------------------------
-     FOOTER SECTION & SECURITY BADGE
-  --------------------------------------------------- */
+  /* Footer Section */
   footerSection: {
     alignItems: "center",
     paddingTop: Spacing.sm,
@@ -700,7 +648,7 @@ const styles = StyleSheet.create({
   securitySeal: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: Colors.surfaceInteractive,
+    backgroundColor: Colors.surfaceElevated,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.xs,
     borderRadius: Radii.full,
@@ -709,21 +657,12 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   securitySealText: {
-    color: Colors.textPrimary,
+    color: Colors.textSecondary,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.snug,
-  },
-  securityNotice: {
-    color: Colors.textTertiary,
-    textAlign: "center",
-    fontSize: Typography.sizes.micro,
-    marginTop: Spacing.xs,
+    fontWeight: Typography.weights.medium,
   },
 
-  /* ---------------------------------------------------
-     PERMISSION & LOADING STATES
-  --------------------------------------------------- */
+  /* Permission & Loading States */
   loadingContainer: {
     flex: 1,
     alignItems: "center",
@@ -732,9 +671,8 @@ const styles = StyleSheet.create({
   },
   loadingTitle: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.h4,
-    fontWeight: Typography.weights.black,
-    letterSpacing: Typography.letterSpacing.wider,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.bold,
     marginTop: Spacing.lg,
     marginBottom: Spacing.xs,
   },
@@ -756,7 +694,7 @@ const styles = StyleSheet.create({
   permissionIconRing: {
     width: 72,
     height: 72,
-    borderRadius: Radii.full,
+    borderRadius: 36,
     backgroundColor: Colors.accentPrimaryMuted,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderAccent,
@@ -774,7 +712,7 @@ const styles = StyleSheet.create({
   permissionHeading: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.h2,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     textAlign: "center",
     marginBottom: Spacing.sm,
   },
