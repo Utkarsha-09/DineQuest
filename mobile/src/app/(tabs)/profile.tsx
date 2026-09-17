@@ -2,13 +2,13 @@ import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -25,10 +25,12 @@ import {
   AchievementBadge,
   DineQuestButton,
   DineQuestCard,
+  DineQuestTransitionLoader,
   LevelBadge,
   SectionHeader,
   XPProgress,
 } from "../../components/dinequest";
+import { useScreenTransition } from "../../hooks/useScreenTransition";
 
 const XP_STORAGE_KEY = "@dinequest_total_xp";
 const QUESTS_STORAGE_KEY = "@dinequest_completed_quests";
@@ -55,6 +57,7 @@ export default function ProfileScreen() {
   const [currentStreak, setCurrentStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
   const [loading, setLoading] = useState(true);
+  const showLoader = useScreenTransition(650);
 
   const loadProfileData = useCallback(async () => {
     try {
@@ -134,8 +137,21 @@ export default function ProfileScreen() {
       .join("")
       .toUpperCase() || "EX";
 
+  const hasProfileData = Boolean(
+    user || fallbackXP > 0 || fallbackQuests > 0 || history.length > 0
+  );
+  const showProfileSpinner = loading && !hasProfileData && !showLoader;
+
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      {showLoader && (
+        <DineQuestTransitionLoader
+          visible={showLoader}
+          icon="person-outline"
+          title="Opening Profile"
+          duration={650}
+        />
+      )}
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contentContainer}
@@ -177,7 +193,7 @@ export default function ProfileScreen() {
           </Pressable>
         </View>
 
-        {loading ? (
+        {showProfileSpinner ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={Colors.accentPrimary} />
             <Text style={styles.loadingText}>Loading your profile...</Text>

@@ -2,12 +2,12 @@ import React, { useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  SafeAreaView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import {
   CameraView,
   useCameraPermissions,
@@ -27,7 +27,9 @@ import {
 import {
   DineQuestButton,
   DineQuestCard,
+  DineQuestTransitionLoader,
 } from "../../components/dinequest";
+import { useScreenTransition } from "../../hooks/useScreenTransition";
 
 export default function ScanScreen() {
   const router = useRouter();
@@ -56,6 +58,7 @@ export default function ScanScreen() {
   const [cameraReady, setCameraReady] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [torch, setTorch] = useState(false);
+  const showLoader = useScreenTransition(600);
 
   const questTitle = String(title);
   const questCategory = String(category);
@@ -175,7 +178,7 @@ export default function ScanScreen() {
   =================================================== */
   if (!permission) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={Colors.accentPrimary} />
           <Text style={styles.loadingTitle}>Setting Up Camera</Text>
@@ -192,7 +195,7 @@ export default function ScanScreen() {
   =================================================== */
   if (!permission.granted) {
     return (
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <View style={styles.permissionContent}>
           <DineQuestCard variant="accent" padding="lg" style={styles.permissionCard}>
             <View style={styles.permissionIconRing}>
@@ -232,7 +235,15 @@ export default function ScanScreen() {
      3. NIGHT LUXE CAMERA VIEWER & SCANNER
   =================================================== */
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      {showLoader && (
+        <DineQuestTransitionLoader
+          visible={showLoader}
+          icon="qr-code-outline"
+          title="Opening Scanner"
+          duration={600}
+        />
+      )}
       <View style={styles.container}>
         {/* TOP BAR: BACK + TITLE + TORCH TOGGLE */}
         <View style={styles.topBar}>

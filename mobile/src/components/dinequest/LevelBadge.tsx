@@ -23,10 +23,7 @@ export interface LevelBadgeProps {
 }
 
 export const getRankTitle = (level: number): string => {
-  if (level >= 10) return 'Apex Legend';
-  if (level >= 6) return 'Master Explorer';
-  if (level >= 3) return 'City Pathfinder';
-  return 'Urban Scout';
+  return 'Explorer';
 };
 
 export const getRankIcon = (level: number): keyof typeof Ionicons.glyphMap => {

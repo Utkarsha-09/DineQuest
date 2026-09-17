@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Image,
   ImageSourcePropType,
   Pressable,
   StyleProp,
@@ -19,6 +18,7 @@ import {
   Typography,
 } from '../../constants/tokens';
 import { QuestMeta } from './QuestMeta';
+import { PhotoPlate } from './PhotoPlate';
 
 export interface QuestCardData {
   id: string;
@@ -44,11 +44,6 @@ export const QuestCard: React.FC<QuestCardProps> = ({
   style,
   testID,
 }) => {
-  const imageSource: ImageSourcePropType =
-    typeof quest.image === 'string'
-      ? { uri: quest.image }
-      : quest.image || require('../../../assets/images/icon.png');
-
   return (
     <Pressable
       testID={testID}
@@ -64,7 +59,14 @@ export const QuestCard: React.FC<QuestCardProps> = ({
     >
       {/* Thumbnail Left */}
       <View style={styles.thumbnailContainer}>
-        <Image source={imageSource} style={styles.thumbnail} resizeMode="cover" />
+        <PhotoPlate
+          source={quest.image}
+          category={quest.category}
+          radius="md"
+          scrim="none"
+          compact
+          style={styles.thumbnail}
+        />
         {quest.isCompleted && (
           <View style={styles.completedOverlay}>
             <Ionicons name="checkmark-circle" size={24} color={Colors.accentSuccess} />

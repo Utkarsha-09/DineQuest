@@ -1,12 +1,12 @@
 import React from "react";
 import {
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -95,7 +95,7 @@ export default function ActiveQuest() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.contentContainer}
@@ -115,7 +115,7 @@ export default function ActiveQuest() {
 
           <View style={styles.statusPill}>
             <View style={styles.pulseDot} />
-            <Text style={styles.statusPillText}>QUEST IN PROGRESS</Text>
+            <Text style={styles.statusPillText}>YOUR QUEST</Text>
           </View>
         </View>
 
@@ -165,7 +165,7 @@ export default function ActiveQuest() {
             </View>
             <View style={styles.actionMeta}>
               <Text style={styles.actionStepLabel}>CURRENT STEP</Text>
-              <Text style={styles.actionTitle}>Scan QR Code at Venue</Text>
+              <Text style={styles.actionTitle}>SCAN QR CODE AT VENUE</Text>
             </View>
           </View>
 

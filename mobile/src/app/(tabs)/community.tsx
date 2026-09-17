@@ -2,12 +2,12 @@ import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useUser } from "../../context/UserContext";
@@ -23,10 +23,12 @@ import {
 import {
   DineQuestButton,
   DineQuestCard,
+  DineQuestTransitionLoader,
   LeaderboardRow,
   PlayerCard,
   SectionHeader,
 } from "../../components/dinequest";
+import { useScreenTransition } from "../../hooks/useScreenTransition";
 
 type Player = {
   id: string;
@@ -56,6 +58,8 @@ export default function CommunityScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
+  const showLoader = useScreenTransition(650);
+
 
   const loadLeaderboardData = useCallback(
     async (isPullToRefresh = false) => {
@@ -70,16 +74,28 @@ export default function CommunityScreen() {
         const result = await fetchLeaderboard(user?.city);
 
         if (result && Array.isArray(result.leaderboard)) {
+          const currentUserId = user?.id || (user as any)?._id;
+
           const mappedPlayers: Player[] = result.leaderboard.map(
             (item, index) => {
-              const isCurrent = Boolean(
-                user?.name &&
-                  item.name.trim().toLowerCase() ===
-                    user.name.trim().toLowerCase()
-              );
+              const itemUserId =
+                (item as any)?.userId ||
+                (item as any)?.id ||
+                (item as any)?._id;
+
+              const isCurrent =
+                itemUserId && currentUserId
+                  ? String(itemUserId) === String(currentUserId)
+                  : Boolean(
+                      user?.name &&
+                        item.name.trim().toLowerCase() ===
+                          user.name.trim().toLowerCase()
+                    );
 
               return {
-                id: `player-${index}-${item.name}`,
+                id: itemUserId
+                  ? String(itemUserId)
+                  : `player-${index}-${item.name}`,
                 name: item.name,
                 city: item.city,
                 xp: typeof item.xp === "number" ? item.xp : 0,
@@ -107,7 +123,7 @@ export default function CommunityScreen() {
         setRefreshing(false);
       }
     },
-    [user?.name, user?.city]
+    [user?.name, user?.city, user?.id]
   );
 
   useFocusEffect(
@@ -135,7 +151,15 @@ export default function CommunityScreen() {
   const topThree = players.slice(0, 3);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      {showLoader && (
+        <DineQuestTransitionLoader
+          visible={showLoader}
+          icon="trophy-outline"
+          title="Opening Community"
+          duration={650}
+        />
+      )}
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.contentContainer}

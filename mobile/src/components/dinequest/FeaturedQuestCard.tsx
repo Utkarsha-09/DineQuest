@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Image,
   ImageSourcePropType,
   Pressable,
   StyleProp,
@@ -19,6 +18,7 @@ import {
   Typography,
 } from '../../constants/tokens';
 import { QuestMeta } from './QuestMeta';
+import { PhotoPlate } from './PhotoPlate';
 
 export interface FeaturedQuestData {
   id: string;
@@ -45,11 +45,6 @@ export const FeaturedQuestCard: React.FC<FeaturedQuestCardProps> = ({
   style,
   testID,
 }) => {
-  const imageSource: ImageSourcePropType =
-    typeof quest.image === 'string'
-      ? { uri: quest.image }
-      : quest.image || require('../../../assets/images/icon.png');
-
   return (
     <Pressable
       testID={testID}
@@ -64,10 +59,13 @@ export const FeaturedQuestCard: React.FC<FeaturedQuestCardProps> = ({
     >
       {/* Background Cinematic Plate */}
       <View style={styles.imageContainer}>
-        <Image source={imageSource} style={styles.image} resizeMode="cover" />
-        {/* Scrim Overlay */}
-        <View style={styles.scrimTop} />
-        <View style={styles.scrimBottom} />
+        <PhotoPlate
+          source={quest.image}
+          category={quest.category}
+          radius="none"
+          scrim="bottom"
+          style={styles.photoPlate}
+        />
       </View>
 
       {/* Card Content Overlay */}
@@ -139,25 +137,10 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
-  image: {
+  photoPlate: {
     width: '100%',
     height: '100%',
-  },
-  scrimTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 70,
-    backgroundColor: 'rgba(11, 11, 10, 0.40)',
-  },
-  scrimBottom: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 200,
-    backgroundColor: 'rgba(11, 11, 10, 0.90)',
+    borderWidth: 0,
   },
   content: {
     flex: 1,

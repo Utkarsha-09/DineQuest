@@ -3,7 +3,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -24,7 +24,7 @@ import {
   Spacing,
   Typography,
 } from "../constants/tokens";
-import { DineQuestButton } from "../components/dinequest";
+import { DineQuestButton, DineQuestTransitionLoader } from "../components/dinequest";
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -101,7 +101,14 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      {/* Loader tied to real auth state — no artificial delay */}
+      <DineQuestTransitionLoader
+        visible={loading}
+        icon="lock-closed-outline"
+        title="Signing in..."
+        duration={0}
+      />
       <KeyboardAvoidingView
         style={styles.keyboard}
         behavior={Platform.OS === "ios" ? "padding" : undefined}

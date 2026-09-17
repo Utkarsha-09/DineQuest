@@ -1,13 +1,13 @@
 import React from "react";
 import {
   Platform,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useUser } from "../context/UserContext";
@@ -19,13 +19,24 @@ import {
   Spacing,
   Typography,
 } from "../constants/tokens";
+import { DineQuestTransitionLoader } from "../components/dinequest";
+import { useScreenTransition } from "../hooks/useScreenTransition";
 
 export default function SettingsScreen() {
   const router = useRouter();
   const { user } = useUser();
+  const showLoader = useScreenTransition(600);
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      {showLoader && (
+        <DineQuestTransitionLoader
+          visible={showLoader}
+          icon="settings-outline"
+          title="Opening Settings"
+          duration={600}
+        />
+      )}
       <ScrollView
         contentContainerStyle={styles.contentContainer}
         showsVerticalScrollIndicator={false}

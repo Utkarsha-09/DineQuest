@@ -37,6 +37,7 @@ export interface PhotoPlateProps {
   aspectRatio?: number;
   radius?: keyof typeof Radii;
   scrim?: 'none' | 'bottom' | 'dual' | 'ambient';
+  compact?: boolean;
   children?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -83,6 +84,7 @@ export const PhotoPlate: React.FC<PhotoPlateProps> = ({
   aspectRatio,
   radius = 'lg',
   scrim = 'bottom',
+  compact = false,
   children,
   style,
   testID,
@@ -127,12 +129,16 @@ export const PhotoPlate: React.FC<PhotoPlateProps> = ({
         </>
       ) : (
         /* Graceful Warm Charcoal Placeholder */
-        <View style={styles.placeholderContainer}>
-          <View style={styles.placeholderIconPill}>
-            <Ionicons name={placeholderInfo.icon} size={28} color={Colors.accentReward} />
+        <View style={[styles.placeholderContainer, compact && styles.placeholderCompact]}>
+          <View style={[styles.placeholderIconPill, compact && styles.placeholderIconPillCompact]}>
+            <Ionicons name={placeholderInfo.icon} size={compact ? 20 : 28} color={Colors.accentReward} />
           </View>
-          <Text style={styles.placeholderLabel}>{placeholderInfo.label}</Text>
-          <Text style={styles.placeholderSub}>Curated Destination</Text>
+          {!compact && (
+            <>
+              <Text style={styles.placeholderLabel}>{placeholderInfo.label}</Text>
+              <Text style={styles.placeholderSub}>Curated Destination</Text>
+            </>
+          )}
         </View>
       )}
 
@@ -193,6 +199,13 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.xs,
   },
+  placeholderCompact: {
+    minHeight: undefined,
+    height: '100%',
+    width: '100%',
+    padding: Spacing.xs,
+    gap: 0,
+  },
   placeholderIconPill: {
     width: 56,
     height: 56,
@@ -203,6 +216,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.xs,
+  },
+  placeholderIconPillCompact: {
+    width: 36,
+    height: 36,
+    marginBottom: 0,
   },
   placeholderLabel: {
     color: Colors.textPrimary,

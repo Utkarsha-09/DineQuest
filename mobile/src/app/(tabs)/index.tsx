@@ -3,12 +3,12 @@ import {
   ActivityIndicator,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -24,6 +24,7 @@ import {
 } from "../../constants/tokens";
 import {
   DineQuestButton,
+  DineQuestTransitionLoader,
   FeaturedQuestCard,
   FeaturedQuestData,
   FilterChip,
@@ -33,6 +34,7 @@ import {
   SectionHeader,
   XPProgress,
 } from "../../components/dinequest";
+import { useScreenTransition } from "../../hooks/useScreenTransition";
 
 const CATEGORIES = ["All", "Food", "Cafés", "Culture", "Outdoors", "Experiences"];
 
@@ -64,6 +66,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const showLoader = useScreenTransition(650);
 
   // Time-based greeting with explorer name
   const getGreeting = () => {
@@ -71,6 +74,12 @@ export default function HomeScreen() {
     if (hour < 12) return "Good morning";
     if (hour < 17) return "Good afternoon";
     return "Good evening";
+  };
+
+  const getFeaturedSectionTitle = () => {
+    const hour = new Date().getHours();
+    if (hour >= 18) return "TONIGHT'S ADVENTURE";
+    return "TODAY'S ADVENTURE";
   };
 
   // Load real quests from backend
@@ -100,6 +109,11 @@ export default function HomeScreen() {
       if (questRes && Array.isArray(questRes.quests)) {
         const mapped: QuestCardData[] = questRes.quests.map((q: RawQuest) => {
           const cat = q.experience?.category || q.category || "Adventure";
+          const img =
+            (q.experience as any)?.image ||
+            (q.experience as any)?.imageUrl ||
+            (q as any).image ||
+            (q as any).imageUrl;
           return {
             id: String(q._id),
             title: q.title || "Urban Adventure",
@@ -107,6 +121,7 @@ export default function HomeScreen() {
             xp: typeof q.xpReward === "number" ? q.xpReward : 100,
             distance: "Nearby",
             difficulty: q.difficulty || "Easy",
+            image: img,
             isCompleted: false,
           };
         });
@@ -146,6 +161,7 @@ export default function HomeScreen() {
         distance: quests[0].distance || "Nearby",
         difficulty: quests[0].difficulty || "Easy",
         description: "Discover one of your city's handpicked venues and earn rewards.",
+        image: quests[0].image,
       }
     : null;
 
@@ -175,6 +191,7 @@ export default function HomeScreen() {
     category: string;
     xp: number | string;
     distance?: string;
+    image?: any;
   }) => {
     router.push({
       pathname: "/quest-details",
@@ -185,12 +202,21 @@ export default function HomeScreen() {
         xp: String(questItem.xp),
         distance: questItem.distance || "Nearby",
         icon: "⭐",
+        ...(typeof questItem.image === "string" ? { image: questItem.image } : {}),
       },
     });
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      {showLoader && (
+        <DineQuestTransitionLoader
+          visible={showLoader}
+          icon="compass"
+          title="Opening Home"
+          duration={650}
+        />
+      )}
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
@@ -241,14 +267,14 @@ export default function HomeScreen() {
         </View>
 
         {/* ===================================================
-            B. TONIGHT'S ADVENTURE (FEATURED QUEST HERO)
+            B. FEATURED / TODAY'S ADVENTURE (FEATURED QUEST HERO)
         =================================================== */}
         <View style={styles.heroSection}>
-          <Text style={styles.sectionEyebrow}>TONIGHT'S ADVENTURE</Text>
+          <Text style={styles.sectionEyebrow}>{getFeaturedSectionTitle()}</Text>
           {loading ? (
             <View style={styles.heroStandbyCard}>
               <ActivityIndicator size="small" color={Colors.accentPrimary} />
-              <Text style={styles.heroStandbyText}>Discovering tonight's adventure...</Text>
+              <Text style={styles.heroStandbyText}>Discovering adventures...</Text>
             </View>
           ) : featuredQuestData ? (
             <FeaturedQuestCard

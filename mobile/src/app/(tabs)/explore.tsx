@@ -4,12 +4,12 @@ import {
   Alert,
   Pressable,
   RefreshControl,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import MapView, { Marker } from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
@@ -25,12 +25,14 @@ import {
 } from "../../constants/tokens";
 import {
   DineQuestButton,
+  DineQuestTransitionLoader,
   FilterChip,
   QuestCard,
   QuestCardData,
   SearchBar,
   SectionHeader,
 } from "../../components/dinequest";
+import { useScreenTransition } from "../../hooks/useScreenTransition";
 
 export interface Quest extends QuestCardData {
   latitude: number;
@@ -143,6 +145,7 @@ export default function ExploreScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [viewMode, setViewMode] = useState<"both" | "list">("both");
   const [loadError, setLoadError] = useState<string | null>(null);
+  const showLoader = useScreenTransition(650);
 
   const explorerCity = user?.city || "Aurangabad";
 
@@ -179,6 +182,12 @@ export default function ExploreScreen() {
               ? experience.longitude
               : 75.3433;
 
+          const img =
+            (experience as any).image ||
+            (experience as any).imageUrl ||
+            (quest as any).image ||
+            (quest as any).imageUrl;
+
           return {
             id: String(quest._id),
             title: quest.title || "Urban Adventure",
@@ -197,6 +206,7 @@ export default function ExploreScreen() {
             experienceName: experience.name || "Experience",
             address: experience.address || "",
             city: experience.city || "",
+            image: img,
           };
         });
 
@@ -272,12 +282,21 @@ export default function ExploreScreen() {
         difficulty: quest.difficulty,
         questType: quest.questType,
         badgeName: quest.badgeName,
+        ...(typeof quest.image === "string" ? { image: quest.image } : {}),
       },
     });
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      {showLoader && (
+        <DineQuestTransitionLoader
+          visible={showLoader}
+          icon="globe-outline"
+          title="Opening Explore"
+          duration={650}
+        />
+      )}
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
@@ -297,7 +316,7 @@ export default function ExploreScreen() {
         =================================================== */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <Text style={styles.title}>EXPLORE</Text>
+            <Text style={styles.title}>Explore</Text>
             <Text style={styles.subtitle}>
               Discover places, food, and experiences around you.
             </Text>
