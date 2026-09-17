@@ -32,6 +32,8 @@ import {
 } from "../../components/dinequest";
 import { useScreenTransition } from "../../hooks/useScreenTransition";
 
+import { getStoredUser } from "../../services/user";
+
 const XP_STORAGE_KEY = "@dinequest_total_xp";
 const QUESTS_STORAGE_KEY = "@dinequest_completed_quests";
 const HISTORY_STORAGE_KEY = "@dinequest_quest_history";
@@ -64,16 +66,21 @@ export default function ProfileScreen() {
       setLoading(true);
       await refreshUser();
 
+      const storedUser = await getStoredUser().catch(() => null);
+      const activeUserId = user?.id || storedUser?.id;
+
       const [
         savedXP,
         savedQuestCount,
-        savedHistory,
+        scopedHistoryRaw,
         savedCurrentStreak,
         savedBestStreak,
       ] = await Promise.all([
         AsyncStorage.getItem(XP_STORAGE_KEY),
         AsyncStorage.getItem(QUESTS_STORAGE_KEY),
-        AsyncStorage.getItem(HISTORY_STORAGE_KEY),
+        activeUserId
+          ? AsyncStorage.getItem(`@dinequest_quest_history_${activeUserId}`)
+          : Promise.resolve(null),
         AsyncStorage.getItem(CURRENT_STREAK_KEY),
         AsyncStorage.getItem(BEST_STREAK_KEY),
       ]);
@@ -83,21 +90,35 @@ export default function ProfileScreen() {
       setCurrentStreak(savedCurrentStreak ? Number(savedCurrentStreak) : 0);
       setBestStreak(savedBestStreak ? Number(savedBestStreak) : 0);
 
-      if (savedHistory) {
+      let parsedHistory: QuestHistoryItem[] = [];
+
+      // Privacy-safe: Read strictly from user-scoped storage key.
+      // If user-scoped history does NOT exist, do NOT migrate or read global legacy history.
+      if (scopedHistoryRaw) {
         try {
-          setHistory(JSON.parse(savedHistory));
+          const list = JSON.parse(scopedHistoryRaw);
+          if (Array.isArray(list)) {
+            // Deduplicate by quest id, preserving newest completion
+            const seenIds = new Set<string>();
+            for (const item of list) {
+              if (item && item.id && !seenIds.has(item.id)) {
+                seenIds.add(item.id);
+                parsedHistory.push(item);
+              }
+            }
+          }
         } catch {
-          setHistory([]);
+          parsedHistory = [];
         }
-      } else {
-        setHistory([]);
       }
+
+      setHistory(parsedHistory);
     } catch (error) {
       console.error("Failed to load profile data:", error);
     } finally {
       setLoading(false);
     }
-  }, [refreshUser]);
+  }, [refreshUser, user?.id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -396,7 +417,7 @@ export default function ProfileScreen() {
               <SectionHeader
                 title="Quest History"
                 subtitle="Your recent adventures"
-                badge={history.length}
+                badge={history.length > 0 ? history.length : undefined}
               />
 
               {recentHistory.length === 0 ? (
@@ -408,10 +429,15 @@ export default function ProfileScreen() {
                       color={Colors.textTertiary}
                     />
                   </View>
-                  <Text style={styles.emptyTitle}>No quests yet</Text>
+                  <Text style={styles.emptyTitle}>
+                    {completedQuests > 0
+                      ? "No synced history available yet"
+                      : "No quests yet"}
+                  </Text>
                   <Text style={styles.emptyDescription}>
-                    Your completed quests will appear here as a travel
-                    journal of your city adventures.
+                    {completedQuests > 0
+                      ? "Your server-verified quest progress is recorded. Local journal details for new adventures completed on this device will appear here."
+                      : "Your completed quests will appear here as a travel journal of your city adventures."}
                   </Text>
                 </View>
               ) : (

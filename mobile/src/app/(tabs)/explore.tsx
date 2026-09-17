@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import MapView, { Marker } from "react-native-maps";
+import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
 import { useUser } from "../../context/UserContext";
 import { apiRequest } from "../../services/api";
@@ -72,55 +72,116 @@ interface BackendQuest {
 
 const CATEGORIES = ["All", "Food", "Cafés", "Culture", "Outdoors"];
 
-// Night Luxe Warm Charcoal Dark Map Styling
+// Night Luxe Warm Charcoal Dark Map Styling — High legibility with distinct roads, water, and typography
 const DARK_MAP_STYLE = [
-  { elementType: "geometry", stylers: [{ color: "#0B0B0A" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#0B0B0A" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#77756F" }] },
+  // 1. Base Dark Canvas
+  {
+    elementType: "geometry",
+    stylers: [{ color: "#141412" }],
+  },
+  // 2. Global Text Stems & Fill
+  {
+    elementType: "labels.text.stroke",
+    stylers: [{ color: "#0B0B0A" }, { weight: 2 }],
+  },
+  {
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#B2AEA4" }],
+  },
+  // 3. Administrative / Localities
   {
     featureType: "administrative.locality",
     elementType: "labels.text.fill",
     stylers: [{ color: "#F5F1E8" }],
   },
   {
+    featureType: "administrative.neighborhood",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#D1CDC7" }],
+  },
+  // 4. Points of Interest & Parks
+  {
+    featureType: "poi",
+    elementType: "geometry",
+    stylers: [{ color: "#1A1A18" }],
+  },
+  {
     featureType: "poi",
     elementType: "labels.text.fill",
-    stylers: [{ color: "#B2AEA4" }],
+    stylers: [{ color: "#8E8B82" }],
   },
   {
     featureType: "poi.park",
     elementType: "geometry",
-    stylers: [{ color: "#111110" }],
+    stylers: [{ color: "#182017" }],
   },
+  {
+    featureType: "poi.park",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#6A7D68" }],
+  },
+  // 5. Road Networks — Visible, High-Contrast Warm Charcoal & Linen
   {
     featureType: "road",
     elementType: "geometry",
-    stylers: [{ color: "#171715" }],
+    stylers: [{ color: "#242420" }],
   },
   {
     featureType: "road",
     elementType: "geometry.stroke",
-    stylers: [{ color: "#262622" }],
+    stylers: [{ color: "#171715" }],
+  },
+  {
+    featureType: "road",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#9E9B93" }],
+  },
+  {
+    featureType: "road.arterial",
+    elementType: "geometry",
+    stylers: [{ color: "#2E2D27" }],
+  },
+  {
+    featureType: "road.arterial",
+    elementType: "geometry.stroke",
+    stylers: [{ color: "#1A1A17" }],
   },
   {
     featureType: "road.highway",
     elementType: "geometry",
-    stylers: [{ color: "#1E1E1B" }],
+    stylers: [{ color: "#3D3C33" }],
   },
+  {
+    featureType: "road.highway",
+    elementType: "geometry.stroke",
+    stylers: [{ color: "#1C1C18" }],
+  },
+  {
+    featureType: "road.highway",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#F5F1E8" }],
+  },
+  // 6. Transit Lines & Stations
   {
     featureType: "transit",
     elementType: "geometry",
-    stylers: [{ color: "#171715" }],
+    stylers: [{ color: "#1D1C19" }],
   },
+  {
+    featureType: "transit.station",
+    elementType: "labels.text.fill",
+    stylers: [{ color: "#B2AEA4" }],
+  },
+  // 7. Water Bodies — Distinguishable Charcoal-Navy with Contrast
   {
     featureType: "water",
     elementType: "geometry",
-    stylers: [{ color: "#0B0B0A" }],
+    stylers: [{ color: "#111822" }],
   },
   {
     featureType: "water",
     elementType: "labels.text.fill",
-    stylers: [{ color: "#77756F" }],
+    stylers: [{ color: "#748698" }],
   },
 ];
 
@@ -418,6 +479,7 @@ export default function ExploreScreen() {
           <View style={styles.mapSection}>
             <View style={styles.mapWrapper}>
               <MapView
+                provider={PROVIDER_GOOGLE}
                 style={styles.map}
                 customMapStyle={DARK_MAP_STYLE}
                 initialRegion={{
@@ -428,6 +490,9 @@ export default function ExploreScreen() {
                 }}
                 zoomEnabled
                 scrollEnabled
+                loadingEnabled
+                loadingIndicatorColor={Colors.accentPrimary}
+                loadingBackgroundColor={Colors.surfaceCard}
               >
                 {filteredQuests.map((quest) => {
                   const isSelected = selectedQuest?.id === quest.id;

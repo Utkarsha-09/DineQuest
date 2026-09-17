@@ -11,6 +11,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useUser } from "../context/UserContext";
+import { getStoredUser } from "../services/user";
 import {
   Borders,
   Colors,
@@ -163,17 +164,29 @@ export default function QuestComplete() {
           return;
         }
 
-        /*
-         * GET COMPLETED QUEST IDS
-         */
-        const savedCompletedIds = await AsyncStorage.getItem(COMPLETED_IDS_KEY);
-        let completedIds: string[] = [];
+        const storedUser = await getStoredUser().catch(() => null);
+        const activeUserId = user?.id || storedUser?.id;
 
-        if (savedCompletedIds) {
-          try {
-            completedIds = JSON.parse(savedCompletedIds);
-          } catch {
-            completedIds = [];
+        const userCompletedIdsKey = activeUserId
+          ? `@dinequest_completed_ids_${activeUserId}`
+          : COMPLETED_IDS_KEY;
+        const userHistoryKey = activeUserId
+          ? `@dinequest_quest_history_${activeUserId}`
+          : HISTORY_STORAGE_KEY;
+
+        /*
+         * GET COMPLETED QUEST IDS (Privacy-safe: read strictly from user-scoped key)
+         */
+        let completedIds: string[] = [];
+        if (activeUserId) {
+          const savedCompletedIds = await AsyncStorage.getItem(userCompletedIdsKey);
+          if (savedCompletedIds) {
+            try {
+              const parsed = JSON.parse(savedCompletedIds);
+              if (Array.isArray(parsed)) completedIds = parsed;
+            } catch {
+              completedIds = [];
+            }
           }
         }
 
@@ -181,7 +194,7 @@ export default function QuestComplete() {
          * DUPLICATE PROTECTION
          */
         if (completedIds.includes(questId)) {
-          console.log("Quest already completed:", questId);
+          console.log("Quest already completed by this user:", questId);
           setAlreadyCompleted(true);
           setRewardSaved(true);
 
@@ -191,13 +204,32 @@ export default function QuestComplete() {
         }
 
         /*
-         * SAVE COMPLETED QUEST ID
+         * SAVE COMPLETED QUEST ID (Scoped for active user, plus legacy archive write)
          */
-        const updatedCompletedIds = [...completedIds, questId];
-        await AsyncStorage.setItem(
-          COMPLETED_IDS_KEY,
-          JSON.stringify(updatedCompletedIds)
-        );
+        const updatedCompletedIds = Array.from(new Set([...completedIds, questId]));
+        if (activeUserId) {
+          await AsyncStorage.setItem(
+            userCompletedIdsKey,
+            JSON.stringify(updatedCompletedIds)
+          );
+        }
+
+        // Backward compatibility archive write (never read for current-user authorization)
+        try {
+          const rawLegacyIds = await AsyncStorage.getItem(COMPLETED_IDS_KEY);
+          let legacyIds: string[] = [];
+          if (rawLegacyIds) {
+            try {
+              const parsed = JSON.parse(rawLegacyIds);
+              if (Array.isArray(parsed)) legacyIds = parsed;
+            } catch {}
+          }
+          const updatedLegacyIds = Array.from(new Set([...legacyIds, questId]));
+          await AsyncStorage.setItem(
+            COMPLETED_IDS_KEY,
+            JSON.stringify(updatedLegacyIds)
+          );
+        } catch {}
 
         /*
          * UPDATE XP
@@ -226,16 +258,18 @@ export default function QuestComplete() {
         );
 
         /*
-         * SAVE QUEST HISTORY
+         * SAVE QUEST HISTORY (Privacy-safe: read and write strictly to active user key)
          */
-        const savedHistory = await AsyncStorage.getItem(HISTORY_STORAGE_KEY);
         let history: QuestHistoryItem[] = [];
-
-        if (savedHistory) {
-          try {
-            history = JSON.parse(savedHistory);
-          } catch {
-            history = [];
+        if (activeUserId) {
+          const savedHistory = await AsyncStorage.getItem(userHistoryKey);
+          if (savedHistory) {
+            try {
+              const parsed = JSON.parse(savedHistory);
+              if (Array.isArray(parsed)) history = parsed;
+            } catch {
+              history = [];
+            }
           }
         }
 
@@ -248,11 +282,38 @@ export default function QuestComplete() {
           completedAt: new Date().toISOString(),
         };
 
-        const updatedHistory = [newHistoryItem, ...history];
-        await AsyncStorage.setItem(
-          HISTORY_STORAGE_KEY,
-          JSON.stringify(updatedHistory)
-        );
+        // Deduplicate: filter out this questId if already present, then prepend newest
+        const updatedHistory = [
+          newHistoryItem,
+          ...history.filter((item) => item && item.id !== questId),
+        ];
+
+        if (activeUserId) {
+          await AsyncStorage.setItem(
+            userHistoryKey,
+            JSON.stringify(updatedHistory)
+          );
+        }
+
+        // Backward compatibility archive write (never read for current-user history)
+        try {
+          const rawLegacyHistory = await AsyncStorage.getItem(HISTORY_STORAGE_KEY);
+          let legacyHistory: QuestHistoryItem[] = [];
+          if (rawLegacyHistory) {
+            try {
+              const parsed = JSON.parse(rawLegacyHistory);
+              if (Array.isArray(parsed)) legacyHistory = parsed;
+            } catch {}
+          }
+          const updatedLegacyHistory = [
+            newHistoryItem,
+            ...legacyHistory.filter((item) => item && item.id !== questId),
+          ];
+          await AsyncStorage.setItem(
+            HISTORY_STORAGE_KEY,
+            JSON.stringify(updatedLegacyHistory)
+          );
+        } catch {}
 
         /*
          * =========================

@@ -38,6 +38,7 @@ export interface PhotoPlateProps {
   radius?: keyof typeof Radii;
   scrim?: 'none' | 'bottom' | 'dual' | 'ambient';
   compact?: boolean;
+  showPlaceholderText?: boolean;
   children?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -85,6 +86,7 @@ export const PhotoPlate: React.FC<PhotoPlateProps> = ({
   radius = 'lg',
   scrim = 'bottom',
   compact = false,
+  showPlaceholderText = false,
   children,
   style,
   testID,
@@ -128,16 +130,23 @@ export const PhotoPlate: React.FC<PhotoPlateProps> = ({
           {scrim === 'ambient' && <View style={styles.scrimAmbient} />}
         </>
       ) : (
-        /* Graceful Warm Charcoal Placeholder */
+        /* Graceful Warm Charcoal Placeholder — Non-competing category insignia */
         <View style={[styles.placeholderContainer, compact && styles.placeholderCompact]}>
           <View style={[styles.placeholderIconPill, compact && styles.placeholderIconPillCompact]}>
-            <Ionicons name={placeholderInfo.icon} size={compact ? 20 : 28} color={Colors.accentReward} />
+            <Ionicons
+              name={placeholderInfo.icon}
+              size={compact ? 20 : 34}
+              color={Colors.accentReward}
+            />
           </View>
-          {!compact && (
+          {showPlaceholderText && !compact && (
             <>
               <Text style={styles.placeholderLabel}>{placeholderInfo.label}</Text>
               <Text style={styles.placeholderSub}>Curated Destination</Text>
             </>
+          )}
+          {!compact && (scrim === 'bottom' || scrim === 'dual') && (
+            <View style={styles.scrimBottom} pointerEvents="none" />
           )}
         </View>
       )}
@@ -197,6 +206,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: Colors.surfaceElevated,
     padding: Spacing.lg,
+    paddingBottom: Spacing.xxl * 1.5,
     gap: Spacing.xs,
   },
   placeholderCompact: {
@@ -204,15 +214,16 @@ const styles = StyleSheet.create({
     height: '100%',
     width: '100%',
     padding: Spacing.xs,
+    paddingBottom: Spacing.xs,
     gap: 0,
   },
   placeholderIconPill: {
-    width: 56,
-    height: 56,
+    width: 64,
+    height: 64,
     borderRadius: Radii.full,
-    backgroundColor: 'rgba(245, 185, 66, 0.12)',
+    backgroundColor: 'rgba(245, 185, 66, 0.10)',
     borderWidth: Borders.hairline,
-    borderColor: 'rgba(245, 185, 66, 0.3)',
+    borderColor: 'rgba(245, 185, 66, 0.25)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.xs,
