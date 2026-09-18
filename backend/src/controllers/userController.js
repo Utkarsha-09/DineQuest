@@ -9,7 +9,7 @@ const QuestCompletion = require("../models/QuestCompletion");
 // CREATE USER / REGISTER
 // ======================================================
 
-const createUser = async (req, res) => {
+const createUser = async (req, res, next) => {
   try {
     const {
       name,
@@ -75,15 +75,13 @@ const createUser = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error(
-      "Create user error:",
-      error
-    );
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "A user with this email already exists",
+      });
+    }
 
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -91,7 +89,7 @@ const createUser = async (req, res) => {
 // USER LOGIN
 // ======================================================
 
-const loginUser = async (req, res) => {
+const loginUser = async (req, res, next) => {
   try {
     const {
       email,
@@ -171,15 +169,7 @@ const loginUser = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error(
-      "User login error:",
-      error
-    );
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -189,7 +179,8 @@ const loginUser = async (req, res) => {
 
 const getLeaderboard = async (
   req,
-  res
+  res,
+  next
 ) => {
   try {
     const { city } = req.query;
@@ -219,7 +210,20 @@ const getLeaderboard = async (
         })
         .limit(100);
 
+    // Batch fetch previous snapshots in a single query (solves N+1 problem)
+    const userIds = users.map((u) => u._id);
+    const previousSnapshots = await LeaderboardSnapshot.find({
+      user: { $in: userIds },
+      scope,
+      city: city || null,
+    });
+
+    const snapshotMap = new Map(
+      previousSnapshots.map((s) => [s.user.toString(), s.rank])
+    );
+
     const leaderboard = [];
+    const bulkOps = [];
 
     for (
       let index = 0;
@@ -227,24 +231,14 @@ const getLeaderboard = async (
       index++
     ) {
       const user = users[index];
-
-      const currentRank =
-        index + 1;
-
-      const previousSnapshot =
-        await LeaderboardSnapshot.findOne({
-          user: user._id,
-          scope,
-          city: city || null,
-        });
+      const currentRank = index + 1;
+      const prevRank = snapshotMap.get(user._id.toString());
 
       let rankChange = 0;
       let rankStatus = "new";
 
-      if (previousSnapshot) {
-        rankChange =
-          previousSnapshot.rank -
-          currentRank;
+      if (prevRank !== undefined) {
+        rankChange = prevRank - currentRank;
 
         if (rankChange > 0) {
           rankStatus = "up";
@@ -268,26 +262,32 @@ const getLeaderboard = async (
         rankStatus,
       });
 
-      await LeaderboardSnapshot.findOneAndUpdate(
-        {
-          user: user._id,
-          scope,
-          city: city || null,
-        },
-        {
-          user: user._id,
-          scope,
-          city: city || null,
-          rank: currentRank,
-          adventureScore:
-            user.adventureScore,
-          recordedAt: new Date(),
-        },
-        {
+      bulkOps.push({
+        updateOne: {
+          filter: {
+            user: user._id,
+            scope,
+            city: city || null,
+          },
+          update: {
+            $set: {
+              user: user._id,
+              scope,
+              city: city || null,
+              rank: currentRank,
+              adventureScore:
+                user.adventureScore,
+              recordedAt: new Date(),
+            },
+          },
           upsert: true,
-          new: true,
-        }
-      );
+        },
+      });
+    }
+
+    // Execute snapshot writes in a single batch operation
+    if (bulkOps.length > 0) {
+      await LeaderboardSnapshot.bulkWrite(bulkOps, { ordered: false });
     }
 
     res.status(200).json({
@@ -297,15 +297,7 @@ const getLeaderboard = async (
       leaderboard,
     });
   } catch (error) {
-    console.error(
-      "Leaderboard error:",
-      error
-    );
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -315,7 +307,8 @@ const getLeaderboard = async (
 
 const getUserProfile = async (
   req,
-  res
+  res,
+  next
 ) => {
   try {
     const { userId } =
@@ -357,56 +350,43 @@ const getUserProfile = async (
         user: userId,
       });
 
-    const globalUsers =
-      await User.find({})
-        .select(
-          "_id adventureScore xp createdAt"
-        )
-        .sort({
-          adventureScore: -1,
-          xp: -1,
-          createdAt: 1,
-        });
+    // Compute rank using indexed count queries (prevents OOM heap exhaustion)
+    const higherGlobal = await User.countDocuments({
+      adventureScore: { $gt: user.adventureScore },
+      isTestUser: { $ne: true },
+    });
 
-    const globalIndex =
-      globalUsers.findIndex(
-        (item) =>
-          item._id.toString() ===
-          userId
-      );
+    const tieGlobal = await User.countDocuments({
+      adventureScore: user.adventureScore,
+      $or: [
+        { xp: { $gt: user.xp } },
+        { xp: user.xp, createdAt: { $lt: user.createdAt } },
+      ],
+      isTestUser: { $ne: true },
+    });
 
-    const globalRank =
-      globalIndex === -1
-        ? null
-        : globalIndex + 1;
+    const globalRank = higherGlobal + tieGlobal + 1;
 
     let cityRank = null;
 
     if (user.city) {
-      const cityUsers =
-        await User.find({
-          city: user.city,
-        })
-          .select(
-            "_id adventureScore xp createdAt"
-          )
-          .sort({
-            adventureScore: -1,
-            xp: -1,
-            createdAt: 1,
-          });
+      const higherCity = await User.countDocuments({
+        city: user.city,
+        adventureScore: { $gt: user.adventureScore },
+        isTestUser: { $ne: true },
+      });
 
-      const cityIndex =
-        cityUsers.findIndex(
-          (item) =>
-            item._id.toString() ===
-            userId
-        );
+      const tieCity = await User.countDocuments({
+        city: user.city,
+        adventureScore: user.adventureScore,
+        $or: [
+          { xp: { $gt: user.xp } },
+          { xp: user.xp, createdAt: { $lt: user.createdAt } },
+        ],
+        isTestUser: { $ne: true },
+      });
 
-      cityRank =
-        cityIndex === -1
-          ? null
-          : cityIndex + 1;
+      cityRank = higherCity + tieCity + 1;
     }
 
     res.status(200).json({
@@ -429,15 +409,7 @@ const getUserProfile = async (
       },
     });
   } catch (error) {
-    console.error(
-      "Get profile error:",
-      error
-    );
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 

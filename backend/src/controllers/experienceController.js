@@ -5,7 +5,7 @@ const Partner = require("../models/Partner");
 // CREATE EXPERIENCE (ADMIN or PARTNER)
 // ======================================================
 
-const createExperience = async (req, res) => {
+const createExperience = async (req, res, next) => {
   try {
     const {
       name,
@@ -91,50 +91,55 @@ const createExperience = async (req, res) => {
       experience: populatedExperience,
     });
   } catch (error) {
-    console.error("Create experience error:", error);
-
-    // Handle duplicate QR code
     if (error.code === 11000) {
       return res.status(409).json({
         message: "An experience with this QR code already exists",
       });
     }
 
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
 // ======================================================
-// GET ALL EXPERIENCES (PUBLIC)
+// GET ALL EXPERIENCES (PUBLIC, PAGINATED)
 // ======================================================
 
-const getExperiences = async (req, res) => {
+const getExperiences = async (req, res, next) => {
   try {
-    const experiences = await Experience.find({
-      isActive: true,
-    })
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const skip = (page - 1) * limit;
+
+    const filter = { isActive: true };
+    if (req.query.city) {
+      filter.city = req.query.city;
+    }
+    if (req.query.category) {
+      filter.category = req.query.category;
+    }
+
+    const total = await Experience.countDocuments(filter);
+    const experiences = await Experience.find(filter)
       .populate(
         "partner",
         "businessName ownerName email phone category city isVerified isActive"
       )
       .sort({
         createdAt: -1,
-      });
+      })
+      .skip(skip)
+      .limit(limit);
 
     res.status(200).json({
       count: experiences.length,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
       experiences,
     });
   } catch (error) {
-    console.error("Get experiences error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -142,7 +147,7 @@ const getExperiences = async (req, res) => {
 // GET EXPERIENCE BY ID (PUBLIC)
 // ======================================================
 
-const getExperienceById = async (req, res) => {
+const getExperienceById = async (req, res, next) => {
   try {
     const experience = await Experience.findOne({
       _id: req.params.id,
@@ -162,12 +167,7 @@ const getExperienceById = async (req, res) => {
       experience,
     });
   } catch (error) {
-    console.error("Get experience error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -175,7 +175,7 @@ const getExperienceById = async (req, res) => {
 // UPDATE EXPERIENCE (ADMIN or OWNER PARTNER)
 // ======================================================
 
-const updateExperience = async (req, res) => {
+const updateExperience = async (req, res, next) => {
   try {
     const existingExperience = await Experience.findById(req.params.id);
 
@@ -246,18 +246,13 @@ const updateExperience = async (req, res) => {
       experience,
     });
   } catch (error) {
-    console.error("Update experience error:", error);
-
     if (error.code === 11000) {
       return res.status(409).json({
         message: "An experience with this QR code already exists",
       });
     }
 
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -265,7 +260,7 @@ const updateExperience = async (req, res) => {
 // DELETE / DEACTIVATE EXPERIENCE (ADMIN or OWNER PARTNER)
 // ======================================================
 
-const deleteExperience = async (req, res) => {
+const deleteExperience = async (req, res, next) => {
   try {
     const existingExperience = await Experience.findById(req.params.id);
 
@@ -306,12 +301,7 @@ const deleteExperience = async (req, res) => {
       experience,
     });
   } catch (error) {
-    console.error("Delete experience error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 

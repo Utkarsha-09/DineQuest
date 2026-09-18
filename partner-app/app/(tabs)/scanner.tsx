@@ -73,20 +73,29 @@ export default function ScannerScreen() {
         throw new Error("Partner session expired. Please log in again.");
       }
 
-      const response = await fetch(
-        `${BASE_URL}/api/quest-completions/partner/verify`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${partnerToken}`,
-          },
-          body: JSON.stringify({
-            sessionId: targetSessionId.trim(),
-            verificationCode: codeToVerify.trim(),
-          }),
-        }
-      );
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+      let response: Response;
+      try {
+        response = await fetch(
+          `${BASE_URL}/api/quest-completions/partner/verify`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${partnerToken}`,
+            },
+            body: JSON.stringify({
+              sessionId: targetSessionId.trim(),
+              verificationCode: codeToVerify.trim(),
+            }),
+            signal: controller.signal,
+          }
+        );
+      } finally {
+        clearTimeout(timeoutId);
+      }
 
       const result = await response.json();
 
@@ -107,12 +116,16 @@ export default function ScannerScreen() {
           },
         ]
       );
-    } catch (error) {
+    } catch (error: any) {
       console.error("Verification error:", error);
-      Alert.alert(
-        "Verification Failed",
-        error instanceof Error ? error.message : "Unable to verify the quest."
-      );
+      const displayMessage =
+        error?.name === "AbortError"
+          ? "Request timed out. Please check your internet connection and try again."
+          : error instanceof Error
+          ? error.message
+          : "Unable to verify the quest.";
+
+      Alert.alert("Verification Failed", displayMessage);
       setScanned(false);
     } finally {
       setLoading(false);

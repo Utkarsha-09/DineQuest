@@ -4,7 +4,37 @@ const User = require("../models/User");
 
 const setupSocket = (io) => {
   io.on("connection", (socket) => {
-    console.log(`Socket connected: ${socket.id} 🔌`);
+    // Socket error handler
+    socket.on("error", (err) => {
+      console.warn(
+        JSON.stringify({
+          timestamp: new Date().toISOString(),
+          level: "WARN",
+          event: "SOCKET_CLIENT_ERROR",
+          socketId: socket.id,
+          message: err.message,
+        })
+      );
+    });
+
+    // Optional handshake authentication
+    const handshakeToken = socket.handshake.auth?.token || socket.handshake.query?.token;
+    if (handshakeToken && process.env.JWT_SECRET) {
+      try {
+        const decoded = jwt.verify(handshakeToken, process.env.JWT_SECRET);
+        if (decoded.partnerId && decoded.role === "PARTNER") {
+          const roomName = `partner:${decoded.partnerId}`;
+          socket.join(roomName);
+          socket.partnerId = decoded.partnerId.toString();
+        } else if (decoded.userId) {
+          const roomName = `user:${decoded.userId}`;
+          socket.join(roomName);
+          socket.userId = decoded.userId.toString();
+        }
+      } catch {
+        // Handshake auth failure is non-fatal; client may still emit partner:join or explorer:join
+      }
+    }
 
     // ==================================================
     // PARTNER JOINS THEIR PRIVATE ROOM
@@ -57,15 +87,12 @@ const setupSocket = (io) => {
         await socket.join(roomName);
         socket.partnerId = partner._id.toString();
 
-        console.log(`Partner ${partner.businessName} joined room ${roomName}`);
-
         socket.emit("partner:joined", {
           message: "Partner real-time connection established ⚡",
           partnerId: partner._id,
           room: roomName,
         });
       } catch (error) {
-        console.error("Partner socket authentication error:", error.message);
         socket.emit("partner:error", {
           message: "Invalid or expired partner token",
         });
@@ -97,15 +124,13 @@ const setupSocket = (io) => {
         await socket.join(roomName);
         socket.userId = user._id.toString();
 
-        console.log(`Explorer ${user.name} joined room ${roomName}`);
-
         socket.emit("explorer:joined", {
           message: "Explorer real-time connection established ⚡",
           userId: user._id,
           room: roomName,
         });
       } catch (error) {
-        console.error("Explorer socket join error:", error.message);
+        // Silently drop invalid explorer socket tokens
       }
     });
 
@@ -114,7 +139,7 @@ const setupSocket = (io) => {
     // ==================================================
 
     socket.on("disconnect", () => {
-      console.log(`Socket disconnected: ${socket.id} 🔌`);
+      // Clean teardown handled automatically by Socket.IO
     });
   });
 };

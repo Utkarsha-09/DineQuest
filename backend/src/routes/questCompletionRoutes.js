@@ -9,11 +9,8 @@ const {
 
 const {
   protect,
-} = require("../middleware/authMiddleware");
-
-const {
   protectPartner,
-} = require("../middleware/partnerAuthMiddleware");
+} = require("../middleware/authMiddleware");
 
 // ======================================================
 // EXISTING USER COMPLETION

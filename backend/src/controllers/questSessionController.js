@@ -8,7 +8,7 @@ const QuestCompletion = require("../models/QuestCompletion");
 // START QUEST SESSION — EXPLORER
 // ======================================================
 
-const startQuestSession = async (req, res) => {
+const startQuestSession = async (req, res, next) => {
   try {
     const userId = req.user._id;
     const { questId } = req.body;
@@ -177,12 +177,7 @@ const startQuestSession = async (req, res) => {
       session: populatedSession,
     });
   } catch (error) {
-    console.error("Start quest session error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -190,7 +185,7 @@ const startQuestSession = async (req, res) => {
 // GENERATE DYNAMIC VERIFICATION TOKEN & PIN — EXPLORER
 // ======================================================
 
-const generateVerificationToken = async (req, res) => {
+const generateVerificationToken = async (req, res, next) => {
   try {
     const userId = req.user._id;
     const { sessionId } = req.params;
@@ -251,7 +246,7 @@ const generateVerificationToken = async (req, res) => {
     const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
     const pinHash = crypto.createHash("sha256").update(pin).digest("hex");
 
-    // 90-second TTL
+    // Dynamic verification expires in 90 seconds
     const expiresAt = new Date(Date.now() + 90 * 1000);
 
     session.dynamicVerification = {
@@ -264,8 +259,9 @@ const generateVerificationToken = async (req, res) => {
 
     await session.save();
 
+    // Return plaintext token and PIN ONLY to the authenticated explorer once
     res.status(200).json({
-      message: "Verification code generated successfully",
+      message: "Dynamic verification code generated ⚡",
       sessionId: session._id,
       token: rawToken,
       pin,
@@ -273,12 +269,7 @@ const generateVerificationToken = async (req, res) => {
       expiresAt,
     });
   } catch (error) {
-    console.error("Generate verification token error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -286,7 +277,7 @@ const generateVerificationToken = async (req, res) => {
 // CANCEL ACTIVE QUEST SESSION — EXPLORER
 // ======================================================
 
-const cancelQuestSession = async (req, res) => {
+const cancelQuestSession = async (req, res, next) => {
   try {
     const userId = req.user._id;
     const { sessionId } = req.params;
@@ -322,12 +313,7 @@ const cancelQuestSession = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Cancel quest session error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -335,11 +321,23 @@ const cancelQuestSession = async (req, res) => {
 // GET ACTIVE QUEST SESSIONS — EXPLORER
 // ======================================================
 
-const getActiveQuestSessions = async (req, res) => {
+const getActiveQuestSessions = async (req, res, next) => {
   try {
     const now = new Date();
 
-    const rawSessions = await QuestSession.find({
+    // Auto-mark expired sessions atomically for this user
+    await QuestSession.updateMany(
+      {
+        user: req.user._id,
+        status: "ACTIVE",
+        expiresAt: { $lte: now },
+      },
+      {
+        $set: { status: "EXPIRED" },
+      }
+    );
+
+    const activeSessions = await QuestSession.find({
       user: req.user._id,
       status: "ACTIVE",
     })
@@ -349,28 +347,12 @@ const getActiveQuestSessions = async (req, res) => {
         startedAt: -1,
       });
 
-    // Auto-mark expired sessions
-    const activeSessions = [];
-    for (const session of rawSessions) {
-      if (session.expiresAt && session.expiresAt <= now) {
-        session.status = "EXPIRED";
-        await session.save();
-      } else {
-        activeSessions.push(session);
-      }
-    }
-
     res.status(200).json({
       count: activeSessions.length,
       sessions: activeSessions,
     });
   } catch (error) {
-    console.error("Get active sessions error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -378,7 +360,7 @@ const getActiveQuestSessions = async (req, res) => {
 // GET ACTIVE PARTICIPANTS — PARTNER (PRIVACY SANITIZED)
 // ======================================================
 
-const getPartnerActiveParticipants = async (req, res) => {
+const getPartnerActiveParticipants = async (req, res, next) => {
   try {
     const partnerId = req.partner._id;
     const now = new Date();
@@ -458,12 +440,7 @@ const getPartnerActiveParticipants = async (req, res) => {
       participants,
     });
   } catch (error) {
-    console.error("Get partner active participants error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 

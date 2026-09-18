@@ -4,7 +4,7 @@ const Badge = require("../models/Badge");
 // CREATE BADGE (ADMIN ONLY)
 // ======================================================
 
-const createBadge = async (req, res) => {
+const createBadge = async (req, res, next) => {
   try {
     const {
       name,
@@ -49,12 +49,12 @@ const createBadge = async (req, res) => {
       badge,
     });
   } catch (error) {
-    console.error("Create badge error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "A badge with this name already exists",
+      });
+    }
+    next(error);
   }
 };
 
@@ -62,7 +62,7 @@ const createBadge = async (req, res) => {
 // GET ALL ACTIVE BADGES (PUBLIC)
 // ======================================================
 
-const getBadges = async (req, res) => {
+const getBadges = async (req, res, next) => {
   try {
     const badges = await Badge.find({
       isActive: true,
@@ -75,12 +75,7 @@ const getBadges = async (req, res) => {
       badges,
     });
   } catch (error) {
-    console.error("Get badges error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -88,7 +83,7 @@ const getBadges = async (req, res) => {
 // UPDATE BADGE (ADMIN ONLY)
 // ======================================================
 
-const updateBadge = async (req, res) => {
+const updateBadge = async (req, res, next) => {
   try {
     const existingBadge = await Badge.findById(req.params.id);
 
@@ -112,12 +107,7 @@ const updateBadge = async (req, res) => {
       badge,
     });
   } catch (error) {
-    console.error("Update badge error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -125,7 +115,7 @@ const updateBadge = async (req, res) => {
 // DELETE / DEACTIVATE BADGE (ADMIN ONLY)
 // ======================================================
 
-const deleteBadge = async (req, res) => {
+const deleteBadge = async (req, res, next) => {
   try {
     const existingBadge = await Badge.findById(req.params.id);
 
@@ -150,12 +140,7 @@ const deleteBadge = async (req, res) => {
       badge,
     });
   } catch (error) {
-    console.error("Delete badge error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 

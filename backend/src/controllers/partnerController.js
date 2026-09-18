@@ -7,7 +7,7 @@ const Partner = require("../models/Partner");
 // REGISTER PARTNER
 // ======================================================
 
-const registerPartner = async (req, res) => {
+const registerPartner = async (req, res, next) => {
   try {
     const {
       businessName,
@@ -89,12 +89,13 @@ const registerPartner = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Register partner error:", error);
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "A partner with this email already exists",
+      });
+    }
 
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -102,7 +103,7 @@ const registerPartner = async (req, res) => {
 // LOGIN PARTNER
 // ======================================================
 
-const loginPartner = async (req, res) => {
+const loginPartner = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
@@ -142,8 +143,6 @@ const loginPartner = async (req, res) => {
     }
 
     if (!process.env.JWT_SECRET) {
-      console.error("JWT_SECRET is missing from .env");
-
       return res.status(500).json({
         message: "Authentication configuration error",
       });
@@ -176,12 +175,7 @@ const loginPartner = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Partner login error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -189,7 +183,7 @@ const loginPartner = async (req, res) => {
 // GET PARTNER PROFILE
 // ======================================================
 
-const getPartnerProfile = async (req, res) => {
+const getPartnerProfile = async (req, res, next) => {
   try {
     const partner = await Partner.findById(req.partner._id).select(
       "-password -__v"
@@ -205,12 +199,7 @@ const getPartnerProfile = async (req, res) => {
       partner,
     });
   } catch (error) {
-    console.error("Get partner profile error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 

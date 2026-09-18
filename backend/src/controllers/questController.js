@@ -5,7 +5,7 @@ const Experience = require("../models/Experience");
 // CREATE QUEST (ADMIN or OWNER PARTNER)
 // ======================================================
 
-const createQuest = async (req, res) => {
+const createQuest = async (req, res, next) => {
   try {
     const {
       title,
@@ -71,38 +71,47 @@ const createQuest = async (req, res) => {
       quest: populatedQuest,
     });
   } catch (error) {
-    console.error("Create quest error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
 // ======================================================
-// GET ALL ACTIVE QUESTS (PUBLIC)
+// GET ALL ACTIVE QUESTS (PUBLIC, PAGINATED)
 // ======================================================
 
-const getQuests = async (req, res) => {
+const getQuests = async (req, res, next) => {
   try {
-    const quests = await Quest.find({
-      isActive: true,
-    })
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
+    const skip = (page - 1) * limit;
+
+    const filter = { isActive: true };
+    if (req.query.experience) {
+      filter.experience = req.query.experience;
+    }
+    if (req.query.difficulty) {
+      filter.difficulty = req.query.difficulty;
+    }
+    if (req.query.questType) {
+      filter.questType = req.query.questType;
+    }
+
+    const total = await Quest.countDocuments(filter);
+    const quests = await Quest.find(filter)
       .populate("experience")
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit);
 
     res.status(200).json({
       count: quests.length,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
       quests,
     });
   } catch (error) {
-    console.error("Get quests error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -110,7 +119,7 @@ const getQuests = async (req, res) => {
 // GET QUEST BY ID (PUBLIC)
 // ======================================================
 
-const getQuestById = async (req, res) => {
+const getQuestById = async (req, res, next) => {
   try {
     const quest = await Quest.findOne({
       _id: req.params.id,
@@ -127,12 +136,7 @@ const getQuestById = async (req, res) => {
       quest,
     });
   } catch (error) {
-    console.error("Get quest error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -140,7 +144,7 @@ const getQuestById = async (req, res) => {
 // UPDATE QUEST (ADMIN or OWNER PARTNER)
 // ======================================================
 
-const updateQuest = async (req, res) => {
+const updateQuest = async (req, res, next) => {
   try {
     const existingQuest = await Quest.findById(req.params.id).populate(
       "experience"
@@ -204,12 +208,7 @@ const updateQuest = async (req, res) => {
       quest: updatedQuest,
     });
   } catch (error) {
-    console.error("Update quest error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 
@@ -217,7 +216,7 @@ const updateQuest = async (req, res) => {
 // DELETE / DEACTIVATE QUEST (ADMIN or OWNER PARTNER)
 // ======================================================
 
-const deleteQuest = async (req, res) => {
+const deleteQuest = async (req, res, next) => {
   try {
     const existingQuest = await Quest.findById(req.params.id).populate(
       "experience"
@@ -262,12 +261,7 @@ const deleteQuest = async (req, res) => {
       quest: deactivatedQuest,
     });
   } catch (error) {
-    console.error("Delete quest error:", error);
-
-    res.status(500).json({
-      message: "Server error",
-      error: error.message,
-    });
+    next(error);
   }
 };
 

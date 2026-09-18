@@ -13,7 +13,7 @@ export default function TabLayout() {
     <Tabs
       screenOptions={{
         tabBarActiveTintColor:
-          Colors[colorScheme ?? "light"].tint,
+          Colors[colorScheme === "dark" ? "dark" : "light"].tint,
         headerShown: false,
         tabBarButton: HapticTab,
       }}

@@ -25,7 +25,7 @@ const completeQuest = async (req, res) => {
 // COMPLETE QUEST — PARTNER VERIFICATION (DYNAMIC QR / PIN)
 // ======================================================
 
-const verifyQuestByPartner = async (req, res) => {
+const verifyQuestByPartner = async (req, res, next) => {
   try {
     const partnerId = req.partner._id;
     const { sessionId, verificationToken, pin, qrCode, verificationCode } = req.body;
@@ -86,12 +86,13 @@ const verifyQuestByPartner = async (req, res) => {
       });
     }
 
-    const statusCode = error.statusCode || 500;
-    console.error("Partner verify quest error:", error.message);
+    if (error.statusCode && error.statusCode < 500) {
+      return res.status(error.statusCode).json({
+        message: error.message,
+      });
+    }
 
-    res.status(statusCode).json({
-      message: error.message || "Server error",
-    });
+    next(error);
   }
 };
 

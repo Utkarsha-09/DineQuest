@@ -135,8 +135,7 @@ export default function HomeScreen() {
       );
 
       console.log(
-        "Partner login response:",
-        response.data
+        "Partner login successful"
       );
 
       const receivedToken = response.data.token;
@@ -261,6 +260,9 @@ setPartner(receivedPartner);
           "partner:join",
           token
         );
+
+        // Re-synchronize active participants from backend on connect/reconnect
+        loadActiveParticipants(token);
       });
 
       socket.on(
