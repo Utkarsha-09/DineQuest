@@ -10,19 +10,50 @@ const {
   deleteExperience,
 } = require("../controllers/experienceController");
 
-// Create experience
-router.post("/", createExperience);
+const {
+  authenticate,
+  requireRole,
+  validateObjectId,
+} = require("../middleware/authMiddleware");
+
+// ======================================================
+// PUBLIC ROUTES
+// ======================================================
 
 // Get all active experiences
 router.get("/", getExperiences);
 
 // Get one experience
-router.get("/:id", getExperienceById);
+router.get("/:id", validateObjectId("id"), getExperienceById);
+
+// ======================================================
+// PROTECTED MUTATION ROUTES (ADMIN or PARTNER)
+// ======================================================
+
+// Create experience
+router.post(
+  "/",
+  authenticate,
+  requireRole("ADMIN", "PARTNER"),
+  createExperience
+);
 
 // Update experience
-router.put("/:id", updateExperience);
+router.put(
+  "/:id",
+  validateObjectId("id"),
+  authenticate,
+  requireRole("ADMIN", "PARTNER"),
+  updateExperience
+);
 
 // Deactivate experience
-router.delete("/:id", deleteExperience);
+router.delete(
+  "/:id",
+  validateObjectId("id"),
+  authenticate,
+  requireRole("ADMIN", "PARTNER"),
+  deleteExperience
+);
 
 module.exports = router;

@@ -85,13 +85,9 @@ export default function HomeScreen() {
   // LOGIN STATE
   // ====================================================
 
-  const [email, setEmail] = useState(
-    "partner@dinequest.com"
-  );
+  const [email, setEmail] = useState("");
 
-  const [password, setPassword] = useState(
-    "Partner@12345"
-  );
+  const [password, setPassword] = useState("");
 
   const [loading, setLoading] = useState(false);
 

@@ -9,16 +9,30 @@ const {
   getUserProfile,
 } = require("../controllers/userController");
 
-// Register
-router.post("/", createUser);
+const {
+  authenticate,
+  validateObjectId,
+} = require("../middleware/authMiddleware");
 
-// Login
-router.post("/login", loginUser);
+const {
+  authLimiter,
+} = require("../middleware/rateLimiter");
 
-// Leaderboard
+// Register (rate-limited)
+router.post("/", authLimiter, createUser);
+
+// Login (rate-limited)
+router.post("/login", authLimiter, loginUser);
+
+// Leaderboard (public read)
 router.get("/leaderboard", getLeaderboard);
 
-// Profile
-router.get("/:userId", getUserProfile);
+// Profile (authenticated, owner/admin only, validated ObjectId)
+router.get(
+  "/:userId",
+  validateObjectId("userId"),
+  authenticate,
+  getUserProfile
+);
 
 module.exports = router;

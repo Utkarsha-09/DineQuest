@@ -58,6 +58,11 @@ const protectPartner = async (req, res, next) => {
     }
 
     req.partner = partner;
+    req.auth = {
+      id: partner._id,
+      role: "PARTNER",
+      type: "PARTNER",
+    };
 
     next();
   } catch (error) {

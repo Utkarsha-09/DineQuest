@@ -2,7 +2,7 @@ const Experience = require("../models/Experience");
 const Partner = require("../models/Partner");
 
 // ======================================================
-// CREATE EXPERIENCE
+// CREATE EXPERIENCE (ADMIN or PARTNER)
 // ======================================================
 
 const createExperience = async (req, res) => {
@@ -35,34 +35,47 @@ const createExperience = async (req, res) => {
       });
     }
 
-    // Validate partner if supplied
-    if (partner) {
-      const existingPartner = await Partner.findById(partner);
+    // RBAC: Resolve partner assignment based on caller role
+    let resolvedPartnerId = null;
 
-      if (!existingPartner) {
-        return res.status(404).json({
-          message: "Partner not found",
-        });
-      }
+    if (req.auth.role === "ADMIN") {
+      if (partner) {
+        const existingPartner = await Partner.findById(partner);
 
-      if (!existingPartner.isActive) {
-        return res.status(400).json({
-          message: "Partner is inactive",
-        });
+        if (!existingPartner) {
+          return res.status(404).json({
+            message: "Partner not found",
+          });
+        }
+
+        if (!existingPartner.isActive) {
+          return res.status(400).json({
+            message: "Partner is inactive",
+          });
+        }
+
+        resolvedPartnerId = existingPartner._id;
       }
+    } else if (req.auth.role === "PARTNER") {
+      // Partner can ONLY create experiences for their own account
+      resolvedPartnerId = req.partner._id;
+    } else {
+      return res.status(403).json({
+        message: "Forbidden: insufficient permissions",
+      });
     }
 
     const experience = await Experience.create({
-      name,
-      partner: partner || null,
+      name: name.trim(),
+      partner: resolvedPartnerId,
       category,
-      description,
-      address,
-      city,
-      latitude,
-      longitude,
-      xpReward,
-      badgeName,
+      description: description ? description.trim() : "",
+      address: address.trim(),
+      city: city.trim(),
+      latitude: Number(latitude),
+      longitude: Number(longitude),
+      xpReward: typeof xpReward === "number" ? xpReward : 100,
+      badgeName: badgeName ? badgeName.trim() : "",
       qrCode: qrCode || null,
     });
 
@@ -95,7 +108,7 @@ const createExperience = async (req, res) => {
 };
 
 // ======================================================
-// GET ALL EXPERIENCES
+// GET ALL EXPERIENCES (PUBLIC)
 // ======================================================
 
 const getExperiences = async (req, res) => {
@@ -126,7 +139,7 @@ const getExperiences = async (req, res) => {
 };
 
 // ======================================================
-// GET EXPERIENCE BY ID
+// GET EXPERIENCE BY ID (PUBLIC)
 // ======================================================
 
 const getExperienceById = async (req, res) => {
@@ -159,36 +172,66 @@ const getExperienceById = async (req, res) => {
 };
 
 // ======================================================
-// UPDATE EXPERIENCE
+// UPDATE EXPERIENCE (ADMIN or OWNER PARTNER)
 // ======================================================
 
 const updateExperience = async (req, res) => {
   try {
-    const { partner } = req.body;
+    const existingExperience = await Experience.findById(req.params.id);
 
-    // Validate new partner if supplied
-    if (partner) {
-      const existingPartner = await Partner.findById(partner);
+    if (!existingExperience) {
+      return res.status(404).json({
+        message: "Experience not found",
+      });
+    }
 
-      if (!existingPartner) {
-        return res.status(404).json({
-          message: "Partner not found",
+    // RBAC: Verify ownership
+    if (req.auth.role === "PARTNER") {
+      if (
+        !existingExperience.partner ||
+        !existingExperience.partner.equals(req.partner._id)
+      ) {
+        return res.status(403).json({
+          message: "Forbidden: You can only update your own experience",
         });
       }
 
-      if (!existingPartner.isActive) {
-        return res.status(400).json({
-          message: "Partner is inactive",
+      // Partner cannot reassign ownership
+      if (req.body.partner && req.body.partner !== req.partner._id.toString()) {
+        return res.status(403).json({
+          message: "Forbidden: You cannot transfer ownership of this experience",
         });
+      }
+    } else if (req.auth.role !== "ADMIN") {
+      return res.status(403).json({
+        message: "Forbidden: insufficient permissions",
+      });
+    }
+
+    // If admin is updating partner reference, validate it
+    let partnerToSet = existingExperience.partner;
+    if (req.auth.role === "ADMIN" && req.body.partner !== undefined) {
+      if (req.body.partner) {
+        const validPartner = await Partner.findById(req.body.partner);
+        if (!validPartner) {
+          return res.status(404).json({
+            message: "Target partner not found",
+          });
+        }
+        partnerToSet = validPartner._id;
+      } else {
+        partnerToSet = null;
       }
     }
 
+    const updatePayload = {
+      ...req.body,
+      partner: partnerToSet,
+    };
+
     const experience = await Experience.findByIdAndUpdate(
       req.params.id,
-      {
-        ...req.body,
-        partner: partner || null,
-      },
+      updatePayload,
       {
         new: true,
         runValidators: true,
@@ -197,12 +240,6 @@ const updateExperience = async (req, res) => {
       "partner",
       "businessName ownerName email phone category city isVerified isActive"
     );
-
-    if (!experience) {
-      return res.status(404).json({
-        message: "Experience not found",
-      });
-    }
 
     res.status(200).json({
       message: "Experience updated successfully",
@@ -225,11 +262,35 @@ const updateExperience = async (req, res) => {
 };
 
 // ======================================================
-// DELETE / DEACTIVATE EXPERIENCE
+// DELETE / DEACTIVATE EXPERIENCE (ADMIN or OWNER PARTNER)
 // ======================================================
 
 const deleteExperience = async (req, res) => {
   try {
+    const existingExperience = await Experience.findById(req.params.id);
+
+    if (!existingExperience) {
+      return res.status(404).json({
+        message: "Experience not found",
+      });
+    }
+
+    // RBAC: Verify ownership
+    if (req.auth.role === "PARTNER") {
+      if (
+        !existingExperience.partner ||
+        !existingExperience.partner.equals(req.partner._id)
+      ) {
+        return res.status(403).json({
+          message: "Forbidden: You can only deactivate your own experience",
+        });
+      }
+    } else if (req.auth.role !== "ADMIN") {
+      return res.status(403).json({
+        message: "Forbidden: insufficient permissions",
+      });
+    }
+
     const experience = await Experience.findByIdAndUpdate(
       req.params.id,
       {
@@ -239,12 +300,6 @@ const deleteExperience = async (req, res) => {
         new: true,
       }
     );
-
-    if (!experience) {
-      return res.status(404).json({
-        message: "Experience not found",
-      });
-    }
 
     res.status(200).json({
       message: "Experience deactivated successfully",

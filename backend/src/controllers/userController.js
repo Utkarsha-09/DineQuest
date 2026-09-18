@@ -54,6 +54,7 @@ const createUser = async (req, res) => {
       email: normalizedEmail,
       password: hashedPassword,
       city: city ? city.trim() : "",
+      role: "USER",
     });
 
     res.status(201).json({
@@ -64,6 +65,7 @@ const createUser = async (req, res) => {
         id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role,
         city: user.city,
         xp: user.xp,
         level: user.level,
@@ -141,7 +143,7 @@ const loginUser = async (req, res) => {
     const token = jwt.sign(
       {
         userId: user._id.toString(),
-        role: "USER",
+        role: user.role || "USER",
       },
       process.env.JWT_SECRET,
       {
@@ -159,6 +161,7 @@ const loginUser = async (req, res) => {
         id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role || "USER",
         city: user.city,
         xp: user.xp,
         level: user.level,
@@ -315,6 +318,25 @@ const getUserProfile = async (
   try {
     const { userId } =
       req.params;
+
+    // RBAC: Verify profile access permissions
+    if (!req.auth) {
+      return res.status(401).json({
+        message: "Authentication required",
+      });
+    }
+
+    if (req.auth.type === "PARTNER") {
+      return res.status(403).json({
+        message: "Partners cannot access arbitrary user profiles. Use partner participant endpoints.",
+      });
+    }
+
+    if (req.auth.role === "USER" && req.auth.id.toString() !== userId) {
+      return res.status(403).json({
+        message: "Forbidden: You may only access your own profile",
+      });
+    }
 
     const user =
       await User.findById(userId)

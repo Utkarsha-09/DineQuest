@@ -10,19 +10,23 @@ const {
 
 const {
   protectPartner,
-} = require("../middleware/partnerAuthMiddleware");
+} = require("../middleware/authMiddleware");
 
 const {
   getPartnerActiveParticipants,
 } = require("../controllers/questSessionController");
 
+const {
+  authLimiter,
+} = require("../middleware/rateLimiter");
+
 // ======================================================
-// PUBLIC PARTNER AUTH
+// PUBLIC PARTNER AUTH (RATE LIMITED)
 // ======================================================
 
-router.post("/register", registerPartner);
+router.post("/register", authLimiter, registerPartner);
 
-router.post("/login", loginPartner);
+router.post("/login", authLimiter, loginPartner);
 
 // ======================================================
 // PROTECTED PARTNER ROUTES
