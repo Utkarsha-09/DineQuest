@@ -60,6 +60,10 @@ questCompletionSchema.index(
   { unique: true }
 );
 
+questCompletionSchema.index({ user: 1, completedAt: -1 });
+questCompletionSchema.index({ session: 1 });
+questCompletionSchema.index({ verifiedBy: 1, completedAt: -1 });
+
 module.exports = mongoose.model(
   "QuestCompletion",
   questCompletionSchema

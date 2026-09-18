@@ -34,6 +34,11 @@ const userSchema = new mongoose.Schema(
       default: "USER",
     },
 
+    isTestUser: {
+      type: Boolean,
+      default: false,
+    },
+
     xp: {
       type: Number,
       default: 0,
@@ -63,5 +68,11 @@ const userSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+// Production indexes for leaderboard queries and filtering
+userSchema.index({ adventureScore: -1, xp: -1, createdAt: 1 });
+userSchema.index({ city: 1, adventureScore: -1, xp: -1, createdAt: 1 });
+userSchema.index({ isTestUser: 1 });
+userSchema.index({ role: 1 });
 
 module.exports = mongoose.model("User", userSchema);

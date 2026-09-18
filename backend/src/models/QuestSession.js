@@ -119,6 +119,18 @@ questSessionSchema.index({
   status: 1,
 });
 
+// Quickly find expired active sessions for background cleanup/auto-expiration
+questSessionSchema.index({
+  status: 1,
+  expiresAt: 1,
+});
+
+// Explorer quest history
+questSessionSchema.index({
+  user: 1,
+  createdAt: -1,
+});
+
 module.exports = mongoose.model(
   "QuestSession",
   questSessionSchema

@@ -54,4 +54,6 @@ const badgeSchema = new mongoose.Schema(
   }
 );
 
+badgeSchema.index({ isActive: 1, requirementType: 1, requirementValue: 1 });
+
 module.exports = mongoose.model("Badge", badgeSchema);

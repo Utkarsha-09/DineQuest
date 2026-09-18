@@ -194,7 +194,9 @@ const getLeaderboard = async (
   try {
     const { city } = req.query;
 
-    const filter = {};
+    const filter = {
+      isTestUser: { $ne: true },
+    };
 
     if (city) {
       filter.city = city;

@@ -33,6 +33,12 @@ const questSchema = new mongoose.Schema(
       trim: true,
     },
 
+    imageUrl: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
     difficulty: {
       type: String,
       enum: ["Easy", "Medium", "Hard"],
@@ -64,5 +70,9 @@ const questSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+questSchema.index({ isActive: 1, createdAt: -1 });
+questSchema.index({ experience: 1, isActive: 1 });
+questSchema.index({ badgeName: 1 });
 
 module.exports = mongoose.model("Quest", questSchema);

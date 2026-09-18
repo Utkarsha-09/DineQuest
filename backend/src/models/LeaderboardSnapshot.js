@@ -45,6 +45,8 @@ leaderboardSnapshotSchema.index(
   { unique: true }
 );
 
+leaderboardSnapshotSchema.index({ scope: 1, city: 1, rank: 1 });
+
 module.exports = mongoose.model(
   "LeaderboardSnapshot",
   leaderboardSnapshotSchema

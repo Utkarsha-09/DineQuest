@@ -48,6 +48,25 @@ const experienceSchema = new mongoose.Schema(
       required: true,
     },
 
+    // GeoJSON Point for geospatial queries ($nearSphere, $geoWithin)
+    location: {
+      type: {
+        type: String,
+        enum: ["Point"],
+        default: "Point",
+      },
+      coordinates: {
+        type: [Number], // [longitude, latitude]
+        default: undefined,
+      },
+    },
+
+    imageUrl: {
+      type: String,
+      default: "",
+      trim: true,
+    },
+
     xpReward: {
       type: Number,
       default: 100,
@@ -78,5 +97,25 @@ const experienceSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+experienceSchema.pre("validate", function () {
+  if (
+    typeof this.latitude === "number" &&
+    typeof this.longitude === "number" &&
+    (!this.location || !this.location.coordinates || this.location.coordinates.length === 0)
+  ) {
+    this.location = {
+      type: "Point",
+      coordinates: [this.longitude, this.latitude],
+    };
+  } else if (!this.location || !this.location.coordinates || this.location.coordinates.length === 0) {
+    this.location = undefined;
+  }
+});
+
+experienceSchema.index({ location: "2dsphere" });
+experienceSchema.index({ isActive: 1, createdAt: -1 });
+experienceSchema.index({ partner: 1, isActive: 1 });
+experienceSchema.index({ city: 1, isActive: 1 });
 
 module.exports = mongoose.model("Experience", experienceSchema);
