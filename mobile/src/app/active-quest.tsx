@@ -1,5 +1,8 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
+  Alert,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -20,8 +23,8 @@ import {
 import {
   DineQuestButton,
   DineQuestCard,
-  QuestMeta,
 } from "../components/dinequest";
+import { apiRequest } from "../services/api";
 
 export default function ActiveQuest() {
   const router = useRouter();
@@ -55,6 +58,21 @@ export default function ActiveQuest() {
   const venueTitle = String(venueName || questTitle);
   const venueAddress = String(address || "Venue coordinates active");
 
+  // Dynamic Verification Modal State
+  const [modalVisible, setModalVisible] = useState(false);
+  const [loadingCode, setLoadingCode] = useState(false);
+  const [tokenData, setTokenData] = useState<{
+    token: string;
+    pin: string;
+    expiresAt: string;
+  } | null>(null);
+  const [secondsLeft, setSecondsLeft] = useState(90);
+  const [cancelling, setCancelling] = useState(false);
+
+  // Countdown timer ref
+  const timerRef = useRef<any>(null);
+  const pollRef = useRef<any>(null);
+
   const steps = [
     {
       id: "step-1",
@@ -66,36 +84,158 @@ export default function ActiveQuest() {
     {
       id: "step-2",
       title: "Enjoy the experience",
-      description: "Sample the food, drinks, or ambiance",
+      description: "Sample the culinary specialties or beverage menu",
       isCompleted: true,
       isActive: false,
     },
     {
       id: "step-3",
-      title: "Scan QR code to check in",
-      description: "Locate the official DineQuest QR code to claim your rewards",
+      title: "Verify visit at counter",
+      description: "Show your 6-digit PIN or dynamic QR to venue staff to claim rewards",
       isCompleted: false,
       isActive: true,
     },
   ];
 
-  const handleOpenScanner = () => {
-    router.push({
-      pathname: "/scan",
-      params: {
-        id: String(id),
-        sessionId: String(sessionId),
-        title: questTitle,
-        category: questCategory,
-        xp: String(questXP),
-        distance: questDistance,
-        icon: String(icon),
-      },
-    });
+  // ====================================================
+  // REQUEST DYNAMIC VERIFICATION CODE
+  // ====================================================
+
+  const handleRequestVerification = async () => {
+    if (!sessionId) {
+      Alert.alert("Error", "No active quest session ID found.");
+      return;
+    }
+
+    try {
+      setLoadingCode(true);
+
+      const result = await apiRequest(
+        `/api/quest-sessions/${String(sessionId)}/verification-token`,
+        { method: "POST" }
+      );
+
+      if (!result || !result.pin) {
+        throw new Error("Unable to generate verification PIN.");
+      }
+
+      setTokenData({
+        token: result.token,
+        pin: result.pin,
+        expiresAt: result.expiresAt,
+      });
+
+      const remaining = Math.max(0, Math.floor((new Date(result.expiresAt).getTime() - Date.now()) / 1000));
+      setSecondsLeft(remaining || 90);
+      setModalVisible(true);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Failed to generate verification code";
+      Alert.alert("Verification Error", message);
+    } finally {
+      setLoadingCode(false);
+    }
+  };
+
+  // ====================================================
+  // TIMER & COMPLETION LISTENER
+  // ====================================================
+
+  useEffect(() => {
+    if (!modalVisible) {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (pollRef.current) clearInterval(pollRef.current);
+      return;
+    }
+
+    // Countdown interval
+    timerRef.current = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          if (timerRef.current) clearInterval(timerRef.current);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    // Check completion status every 3.5s while verification modal is open
+    pollRef.current = setInterval(async () => {
+      try {
+        const activeData = await apiRequest("/api/quest-sessions/active");
+        const matchingActive = activeData.sessions?.find(
+          (s: any) => String(s._id) === String(sessionId)
+        );
+
+        // If session is no longer active, it was completed!
+        if (!matchingActive) {
+          if (pollRef.current) clearInterval(pollRef.current);
+          if (timerRef.current) clearInterval(timerRef.current);
+          setModalVisible(false);
+
+          router.replace({
+            pathname: "/quest-complete",
+            params: {
+              title: questTitle,
+              category: questCategory,
+              xp: String(questXP),
+              distance: questDistance,
+              icon: String(icon),
+              sessionId: String(sessionId),
+              questId: String(id),
+              totalXPEarned: String(questXP),
+            },
+          });
+        }
+      } catch {
+        // Continue polling silently
+      }
+    }, 3500);
+
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
+  }, [modalVisible, sessionId]);
+
+  // ====================================================
+  // CANCEL ACTIVE QUEST
+  // ====================================================
+
+  const handleCancelQuest = () => {
+    Alert.alert(
+      "Cancel Quest?",
+      "Are you sure you want to cancel this quest? You can start it again anytime.",
+      [
+        { text: "Keep Active", style: "cancel" },
+        {
+          text: "Cancel Quest",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setCancelling(true);
+              await apiRequest(`/api/quest-sessions/${String(sessionId)}/cancel`, {
+                method: "POST",
+              });
+              Alert.alert("Quest Cancelled", "This quest has been removed from your active quests.", [
+                {
+                  text: "OK",
+                  onPress: () => router.replace("/explore"),
+                },
+              ]);
+            } catch (error) {
+              const message = error instanceof Error ? error.message : "Failed to cancel quest";
+              Alert.alert("Error", message);
+            } finally {
+              setCancelling(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.contentContainer}
@@ -115,18 +255,19 @@ export default function ActiveQuest() {
 
           <View style={styles.statusPill}>
             <View style={styles.pulseDot} />
-            <Text style={styles.statusPillText}>YOUR QUEST</Text>
+            <Text style={styles.statusPillText}>ACTIVE QUEST</Text>
           </View>
         </View>
 
         {/* ===================================================
-            B. QUEST CARD
+            B. HERO HEADER CARD
         =================================================== */}
-        <View style={styles.questCard}>
-          <View style={styles.questCardHeader}>
-            <View style={styles.iconBox}>
+        <View style={styles.heroCard}>
+          <View style={styles.heroTopRow}>
+            <View style={styles.iconCircle}>
               <Text style={styles.iconEmoji}>{icon}</Text>
             </View>
+
             <View style={styles.xpBadge}>
               <Ionicons name="sparkles" size={14} color={Colors.accentReward} />
               <Text style={styles.xpBadgeText}>+{questXP} XP</Text>
@@ -156,30 +297,30 @@ export default function ActiveQuest() {
         </View>
 
         {/* ===================================================
-            C. CURRENT STEP ACTION CARD
+            C. CURRENT STEP ACTION CARD (PARTNER VERIFY)
         =================================================== */}
         <View style={styles.actionCard}>
           <View style={styles.actionCardTop}>
             <View style={styles.actionIconBox}>
-              <Ionicons name="qr-code" size={24} color={Colors.accentPrimary} />
+              <Ionicons name="shield-checkmark" size={24} color={Colors.accentPrimary} />
             </View>
             <View style={styles.actionMeta}>
               <Text style={styles.actionStepLabel}>CURRENT STEP</Text>
-              <Text style={styles.actionTitle}>SCAN QR CODE AT VENUE</Text>
+              <Text style={styles.actionTitle}>VERIFY VISIT AT VENUE</Text>
             </View>
           </View>
 
           <Text style={styles.actionDescription}>
-            You have arrived! Locate the official DineQuest QR code displayed at the
-            counter, table, or reception to complete your check-in.
+            You have arrived! Tap below to generate your single-use 6-digit check-in PIN
+            and present it to the venue staff to claim your rewards.
           </Text>
 
           <DineQuestButton
-            label="SCAN QUEST →"
+            label={loadingCode ? "GENERATING CODE..." : "VERIFY VISIT →"}
             variant="primary"
             size="lg"
-            icon="qr-code"
-            onPress={handleOpenScanner}
+            icon="keypad"
+            onPress={handleRequestVerification}
             style={styles.scanButton}
           />
         </View>
@@ -278,15 +419,121 @@ export default function ActiveQuest() {
           ) : null}
         </DineQuestCard>
 
-        {/* Secondary Navigation */}
-        <DineQuestButton
-          label="KEEP QUEST ACTIVE & RETURN"
-          variant="ghost"
-          size="sm"
-          onPress={() => router.back()}
-          style={styles.returnBtn}
-        />
+        {/* Cancellation / Return Actions */}
+        <View style={styles.bottomActions}>
+          <DineQuestButton
+            label={cancelling ? "CANCELLING..." : "CANCEL THIS QUEST"}
+            variant="danger"
+            size="sm"
+            onPress={handleCancelQuest}
+            style={styles.cancelBtn}
+          />
+
+          <DineQuestButton
+            label="KEEP ACTIVE & RETURN"
+            variant="ghost"
+            size="sm"
+            onPress={() => router.back()}
+            style={styles.returnBtn}
+          />
+        </View>
       </ScrollView>
+
+      {/* ===================================================
+          F. DYNAMIC VERIFICATION PIN / QR MODAL
+      =================================================== */}
+      <Modal
+        visible={modalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            {/* Modal Header */}
+            <View style={styles.modalHeader}>
+              <View style={styles.modalBadge}>
+                <Ionicons name="shield-checkmark" size={14} color={Colors.accentPrimary} />
+                <Text style={styles.modalBadgeText}>OFFICIAL CHECK-IN</Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={() => setModalVisible(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={22} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.modalTitle}>Show PIN to Staff</Text>
+            <Text style={styles.modalSubtitle}>
+              Present this single-use code to the venue staff to complete your quest visit.
+            </Text>
+
+            {/* PIN Box Display */}
+            {tokenData ? (
+              <View style={styles.pinContainer}>
+                {tokenData.pin.split("").map((digit, idx) => (
+                  <View key={idx} style={styles.pinBox}>
+                    <Text style={styles.pinDigit}>{digit}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            {/* Countdown / Expiration */}
+            <View
+              style={[
+                styles.countdownPill,
+                secondsLeft <= 15 && styles.countdownPillUrgent,
+              ]}
+            >
+              <Ionicons
+                name="time-outline"
+                size={14}
+                color={secondsLeft <= 15 ? Colors.accentDanger : Colors.accentPrimary}
+              />
+              <Text
+                style={[
+                  styles.countdownText,
+                  secondsLeft <= 15 && styles.countdownTextUrgent,
+                ]}
+              >
+                {secondsLeft > 0
+                  ? `Expires in ${secondsLeft}s`
+                  : "Code Expired. Please Regenerate."}
+              </Text>
+            </View>
+
+            {/* Status indicator */}
+            <View style={styles.listeningRow}>
+              <ActivityIndicator size="small" color={Colors.accentPrimary} />
+              <Text style={styles.listeningText}>
+                Awaiting partner verification...
+              </Text>
+            </View>
+
+            {/* Action Buttons */}
+            {secondsLeft === 0 ? (
+              <DineQuestButton
+                label="GENERATE NEW CODE"
+                variant="primary"
+                size="md"
+                onPress={handleRequestVerification}
+                style={styles.regenerateBtn}
+              />
+            ) : (
+              <DineQuestButton
+                label="DISMISS"
+                variant="secondary"
+                size="md"
+                onPress={() => setModalVisible(false)}
+                style={styles.regenerateBtn}
+              />
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -299,38 +546,38 @@ const styles = StyleSheet.create({
   contentContainer: {
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.huge,
+    paddingBottom: Spacing.xxl,
   },
 
   /* Top Navigation */
   topNav: {
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: Spacing.lg,
+    alignItems: "center",
+    marginBottom: Spacing.md,
   },
   backButton: {
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: Spacing.xs,
     paddingRight: Spacing.sm,
-    gap: 2,
   },
   backText: {
     color: Colors.textPrimary,
     fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.medium,
+    marginLeft: 2,
   },
   statusPill: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.xs,
+    backgroundColor: Colors.accentPrimaryMuted,
     paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xxs,
-    backgroundColor: Colors.surfaceElevated,
+    paddingVertical: 5,
     borderRadius: Radii.full,
     borderWidth: Borders.hairline,
-    borderColor: Colors.borderSubtle,
+    borderColor: Colors.borderAccent,
   },
   pulseDot: {
     width: 6,
@@ -345,70 +592,69 @@ const styles = StyleSheet.create({
     letterSpacing: Typography.letterSpacing.wider,
   },
 
-  /* Quest Card */
-  questCard: {
-    backgroundColor: Colors.surfaceCard,
+  /* Hero Card */
+  heroCard: {
+    backgroundColor: Colors.surfaceElevated,
     borderRadius: Radii.xl,
+    padding: Spacing.lg,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
-    padding: Spacing.xl,
     marginBottom: Spacing.lg,
     ...Elevation.card,
   },
-  questCardHeader: {
+  heroTopRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: Spacing.md,
   },
-  iconBox: {
-    width: 52,
-    height: 52,
-    borderRadius: Radii.lg,
-    backgroundColor: Colors.surfaceElevated,
+  iconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surfaceCard,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
     alignItems: "center",
     justifyContent: "center",
   },
   iconEmoji: {
-    fontSize: 26,
+    fontSize: 22,
   },
   xpBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.xxs,
-    backgroundColor: Colors.accentRewardMuted,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderReward,
+    gap: 4,
+    backgroundColor: "rgba(234, 179, 8, 0.12)",
     paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
+    paddingVertical: 5,
     borderRadius: Radii.full,
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(234, 179, 8, 0.3)",
   },
   xpBadgeText: {
     color: Colors.accentReward,
-    fontSize: Typography.sizes.buttonSm,
+    fontSize: Typography.sizes.meta,
     fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.snug,
   },
   metaRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.sm,
-    marginBottom: Spacing.sm,
+    gap: Spacing.xs,
+    marginBottom: Spacing.xs,
   },
   categoryPill: {
-    backgroundColor: Colors.surfaceElevated,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
+    backgroundColor: Colors.surfaceCard,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 2,
     borderRadius: Radii.sm,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderSubtle,
   },
   categoryText: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wide,
+    fontWeight: Typography.weights.semiBold,
+    letterSpacing: Typography.letterSpacing.wider,
   },
   distanceBadge: {
     flexDirection: "row",
@@ -424,43 +670,42 @@ const styles = StyleSheet.create({
     fontSize: Typography.sizes.h2,
     lineHeight: Typography.lineHeights.h2,
     fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.snug,
+    letterSpacing: Typography.letterSpacing.tight,
     marginBottom: Spacing.xs,
   },
   venueRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.xs,
+    gap: 4,
   },
   venueName: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.medium,
+    flex: 1,
   },
 
-  /* Current Step Hero Card */
+  /* Action Card */
   actionCard: {
     backgroundColor: Colors.surfaceCard,
-    borderRadius: Radii.xl,
-    borderWidth: 1,
-    borderColor: "rgba(207, 255, 63, 0.3)",
-    padding: Spacing.xl,
+    borderRadius: Radii.lg,
+    padding: Spacing.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderAccent,
     marginBottom: Spacing.xl,
     ...Elevation.card,
   },
   actionCardTop: {
     flexDirection: "row",
     alignItems: "center",
-    marginBottom: Spacing.md,
-    gap: Spacing.md,
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
   actionIconBox: {
-    width: 46,
-    height: 46,
-    borderRadius: Radii.md,
+    width: 40,
+    height: 40,
+    borderRadius: Radii.sm,
     backgroundColor: Colors.accentPrimaryMuted,
-    borderWidth: Borders.hairline,
-    borderColor: Colors.borderAccent,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -470,27 +715,26 @@ const styles = StyleSheet.create({
   actionStepLabel: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.micro,
-    fontWeight: Typography.weights.black,
+    fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.widest,
-    marginBottom: 2,
   },
   actionTitle: {
     color: Colors.textPrimary,
-    fontSize: Typography.sizes.h3,
+    fontSize: Typography.sizes.body,
     fontWeight: Typography.weights.bold,
     letterSpacing: Typography.letterSpacing.snug,
   },
   actionDescription: {
     color: Colors.textSecondary,
-    fontSize: Typography.sizes.body,
-    lineHeight: Typography.lineHeights.body,
-    marginBottom: Spacing.lg,
+    fontSize: Typography.sizes.bodySm,
+    lineHeight: Typography.lineHeights.bodySm,
+    marginBottom: Spacing.md,
   },
   scanButton: {
     width: "100%",
   },
 
-  /* Step Progression */
+  /* Steps Section */
   sectionBlock: {
     marginBottom: Spacing.xl,
   },
@@ -635,8 +879,128 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.borderSubtle,
     marginVertical: Spacing.md,
   },
+
+  /* Bottom actions */
+  bottomActions: {
+    gap: Spacing.sm,
+    alignItems: "center",
+  },
+  cancelBtn: {
+    width: "100%",
+  },
   returnBtn: {
     alignSelf: "center",
-    marginTop: Spacing.xs,
+  },
+
+  /* Verification Modal */
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.8)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: Spacing.lg,
+  },
+  modalContent: {
+    width: "100%",
+    maxWidth: 380,
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: Radii.xl,
+    padding: Spacing.xl,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    alignItems: "center",
+    ...Elevation.modal,
+  },
+  modalHeader: {
+    width: "100%",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: Spacing.md,
+  },
+  modalBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: Colors.accentPrimaryMuted,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 3,
+    borderRadius: Radii.full,
+  },
+  modalBadgeText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  modalTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h2,
+    fontWeight: Typography.weights.bold,
+    textAlign: "center",
+    marginBottom: Spacing.xs,
+  },
+  modalSubtitle: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    textAlign: "center",
+    lineHeight: Typography.lineHeights.bodySm,
+    marginBottom: Spacing.xl,
+  },
+  pinContainer: {
+    flexDirection: "row",
+    gap: Spacing.xs,
+    justifyContent: "center",
+    marginBottom: Spacing.lg,
+  },
+  pinBox: {
+    width: 44,
+    height: 54,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surfaceCard,
+    borderWidth: 1.5,
+    borderColor: Colors.borderAccent,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pinDigit: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h2,
+    fontWeight: Typography.weights.bold,
+    fontFamily: "monospace",
+  },
+  countdownPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    backgroundColor: Colors.accentPrimaryMuted,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radii.full,
+    marginBottom: Spacing.md,
+  },
+  countdownPillUrgent: {
+    backgroundColor: "rgba(239, 68, 68, 0.15)",
+  },
+  countdownText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.semiBold,
+  },
+  countdownTextUrgent: {
+    color: Colors.accentDanger,
+  },
+  listeningRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    marginBottom: Spacing.xl,
+  },
+  listeningText: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.meta,
+  },
+  regenerateBtn: {
+    width: "100%",
   },
 });

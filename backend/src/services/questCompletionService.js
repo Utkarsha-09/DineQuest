@@ -1,179 +1,349 @@
+const mongoose = require("mongoose");
+const crypto = require("crypto");
 const QuestCompletion = require("../models/QuestCompletion");
+const QuestSession = require("../models/QuestSession");
+const User = require("../models/User");
 const Badge = require("../models/Badge");
 
 class QuestAlreadyCompletedError extends Error {
-  constructor() {
-    super("Quest has already been completed");
+  constructor(message = "Quest has already been completed") {
+    super(message);
     this.name = "QuestAlreadyCompletedError";
     this.code = "QUEST_ALREADY_COMPLETED";
   }
 }
 
-const reconcileDuplicateSession = async (session) => {
-  if (session.status !== "ACTIVE") {
-    return;
+class InvalidVerificationCodeError extends Error {
+  constructor(message = "Invalid or expired verification code") {
+    super(message);
+    this.name = "InvalidVerificationCodeError";
+    this.code = "INVALID_VERIFICATION_CODE";
   }
+}
 
-  session.status = "COMPLETED";
-  session.completedAt = new Date();
-  session.qrVerifiedAt = new Date();
+class SessionExpiredError extends Error {
+  constructor(message = "Quest session has expired") {
+    super(message);
+    this.name = "SessionExpiredError";
+    this.code = "SESSION_EXPIRED";
+  }
+}
 
-  await session.save();
-};
+// ======================================================
+// ATOMIC PARTNER VERIFICATION & COMPLETION (ACID TRANSACTION)
+// ======================================================
 
-const completeQuest = async ({
-  user,
-  quest,
-  session,
-  experience,
+const completeQuestAtomic = async ({
+  sessionId,
+  verificationCode,
+  partnerId,
   io,
-  reconcileDuplicateSession: shouldReconcileDuplicateSession = false,
 }) => {
-  if (!Array.isArray(user.badges)) {
-    user.badges = [];
-  }
-
-  const existingCompletion = await QuestCompletion.findOne({
-    user: user._id,
-    quest: quest._id,
-  });
-
-  if (existingCompletion) {
-    if (shouldReconcileDuplicateSession) {
-      await reconcileDuplicateSession(session);
-    }
-
-    throw new QuestAlreadyCompletedError();
-  }
-
-  let completion;
+  const dbSession = await mongoose.startSession();
+  dbSession.startTransaction();
 
   try {
-    completion = await QuestCompletion.create({
-      user: user._id,
-      quest: quest._id,
-      experience: experience._id,
-      xpEarned: quest.xpReward,
-    });
-  } catch (error) {
-    if (error.code === 11000) {
-      if (shouldReconcileDuplicateSession) {
-        await reconcileDuplicateSession(session);
-      }
+    const now = new Date();
 
+    // 1. Fetch Session inside transaction
+    const sessionDoc = await QuestSession.findById(sessionId)
+      .populate("quest")
+      .populate("experience")
+      .populate("user", "name city xp level adventureScore badges")
+      .session(dbSession);
+
+    if (!sessionDoc) {
+      const err = new Error("Quest session not found");
+      err.statusCode = 404;
+      throw err;
+    }
+
+    // 2. Validate Partner ownership of the experience
+    if (
+      !sessionDoc.experience ||
+      !sessionDoc.experience.partner ||
+      sessionDoc.experience.partner.toString() !== partnerId.toString()
+    ) {
+      const err = new Error("You are not authorized to verify quests for this venue");
+      err.statusCode = 403;
+      throw err;
+    }
+
+    // 3. Validate Session status
+    if (sessionDoc.status !== "ACTIVE") {
+      const err = new Error(`Quest session is not active. Current status: ${sessionDoc.status}`);
+      err.statusCode = 400;
+      throw err;
+    }
+
+    // 4. Validate Session expiry (24h)
+    if (sessionDoc.expiresAt && new Date(sessionDoc.expiresAt) <= now) {
+      await QuestSession.findByIdAndUpdate(
+        sessionId,
+        { $set: { status: "EXPIRED" } },
+        { session: dbSession }
+      );
+      throw new SessionExpiredError("Quest session has expired. Explorer must start a new quest.");
+    }
+
+    // 5. Validate Dynamic Verification Token / PIN
+    const dv = sessionDoc.dynamicVerification;
+    if (!dv || !dv.expiresAt || (!dv.tokenHash && !dv.pinHash)) {
+      throw new InvalidVerificationCodeError(
+        "No active verification code found for this session. Explorer must tap Verify Visit."
+      );
+    }
+
+    if (dv.isUsed) {
+      throw new InvalidVerificationCodeError("This verification code has already been used.");
+    }
+
+    if (new Date(dv.expiresAt) <= now) {
+      throw new InvalidVerificationCodeError("Verification code has expired. Explorer must generate a new code.");
+    }
+
+    // Validate hash against supplied verificationCode (token or PIN)
+    const suppliedClean = String(verificationCode).trim();
+    const suppliedHash = crypto.createHash("sha256").update(suppliedClean).digest("hex");
+
+    const matchesToken = dv.tokenHash && suppliedHash === dv.tokenHash;
+    const matchesPin = dv.pinHash && suppliedHash === dv.pinHash;
+
+    if (!matchesToken && !matchesPin) {
+      throw new InvalidVerificationCodeError("Invalid verification code or PIN.");
+    }
+
+    // 6. Check for duplicate QuestCompletion (idempotency guard)
+    const existingCompletion = await QuestCompletion.findOne(
+      {
+        user: sessionDoc.user._id,
+        quest: sessionDoc.quest._id,
+      },
+      null,
+      { session: dbSession }
+    );
+
+    if (existingCompletion) {
+      await QuestSession.findByIdAndUpdate(
+        sessionId,
+        { $set: { status: "COMPLETED", completedAt: now } },
+        { session: dbSession }
+      );
       throw new QuestAlreadyCompletedError();
     }
 
-    throw error;
-  }
-
-  const completedQuestCount =
-    await QuestCompletion.countDocuments({
-      user: user._id,
-    });
-
-  let totalRewardXP = quest.xpReward;
-  const awardedBadges = [];
-
-  const eligibleBadges = await Badge.find({
-    isActive: true,
-    requirementType: "QUEST_COUNT",
-    requirementValue: {
-      $lte: completedQuestCount,
-    },
-  });
-
-  for (const badge of eligibleBadges) {
-    const alreadyHasBadge = user.badges.some(
-      (userBadge) =>
-        userBadge.toString() === badge._id.toString()
+    // 7. Atomically lock session & burn verification code
+    const lockedSession = await QuestSession.findOneAndUpdate(
+      {
+        _id: sessionId,
+        status: "ACTIVE",
+        "dynamicVerification.isUsed": false,
+      },
+      {
+        $set: {
+          status: "COMPLETED",
+          completedAt: now,
+          qrVerifiedAt: now,
+          verifiedBy: partnerId,
+          verificationMethod: matchesPin ? "PARTNER_PIN" : "PARTNER_DYNAMIC_QR",
+          "dynamicVerification.isUsed": true,
+          "dynamicVerification.usedAt": now,
+        },
+      },
+      { session: dbSession, returnDocument: "after" }
     );
 
-    if (!alreadyHasBadge) {
-      user.badges.push(badge._id);
-      totalRewardXP += badge.xpReward;
-
-      awardedBadges.push({
-        id: badge._id,
-        name: badge.name,
-        description: badge.description,
-        icon: badge.icon,
-        xpReward: badge.xpReward,
-      });
+    if (!lockedSession) {
+      throw new Error("Concurrent verification detected or code already used.");
     }
-  }
 
-  const newXP = user.xp + totalRewardXP;
-  const newLevel = Math.floor(newXP / 500) + 1;
-
-  user.xp = newXP;
-  user.level = newLevel;
-  user.adventureScore += quest.xpReward;
-
-  await user.save();
-
-  session.status = "COMPLETED";
-  session.completedAt = new Date();
-  session.qrVerifiedAt = new Date();
-
-  await session.save();
-
-  if (io && experience.partner) {
-    const roomName = `partner:${experience.partner}`;
-
-    io.to(roomName).emit("quest:completed", {
-      message: "Participant completed the quest 🎉",
-      sessionId: session._id,
-      participant: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        city: user.city,
-      },
-      quest: {
-        id: quest._id,
-        title: quest.title,
-      },
-      experience: {
-        id: experience._id,
-        name: experience.name,
-      },
-      completedAt: session.completedAt,
-      reward: {
-        questXP: quest.xpReward,
-        badgeXP: totalRewardXP - quest.xpReward,
-        totalXPEarned: totalRewardXP,
-        totalXP: user.xp,
-        level: user.level,
-        adventureScore: user.adventureScore,
-      },
-    });
-
-    console.log(
-      `quest:completed emitted to ${roomName} ⚡`
+    // 8. Create QuestCompletion record inside transaction
+    const [completion] = await QuestCompletion.create(
+      [
+        {
+          user: sessionDoc.user._id,
+          quest: sessionDoc.quest._id,
+          experience: sessionDoc.experience._id,
+          session: sessionDoc._id,
+          verifiedBy: partnerId,
+          verificationMethod: matchesPin ? "PARTNER_PIN" : "PARTNER_DYNAMIC_QR",
+          xpEarned: sessionDoc.quest.xpReward,
+          completedAt: now,
+        },
+      ],
+      { session: dbSession }
     );
-  }
 
-  return {
-    completion,
-    session,
-    quest,
-    experience,
-    user,
-    completedQuestCount,
-    awardedBadges,
-    reward: {
-      questXP: quest.xpReward,
-      badgeXP: totalRewardXP - quest.xpReward,
-      totalXPEarned: totalRewardXP,
-      totalXP: user.xp,
-      level: user.level,
-      adventureScore: user.adventureScore,
-    },
-  };
+    // 9. Count completed quests and evaluate Badges inside transaction
+    const completedQuestCount = await QuestCompletion.countDocuments(
+      { user: sessionDoc.user._id },
+      { session: dbSession }
+    );
+
+    let totalRewardXP = sessionDoc.quest.xpReward;
+    const awardedBadges = [];
+    const newBadgeIds = [];
+
+    const eligibleBadges = await Badge.find(
+      {
+        isActive: true,
+        requirementType: "QUEST_COUNT",
+        requirementValue: { $lte: completedQuestCount },
+      },
+      null,
+      { session: dbSession }
+    );
+
+    const existingBadgeIds = (sessionDoc.user.badges || []).map((b) => b.toString());
+
+    for (const badge of eligibleBadges) {
+      if (!existingBadgeIds.includes(badge._id.toString())) {
+        newBadgeIds.push(badge._id);
+        totalRewardXP += badge.xpReward;
+        awardedBadges.push({
+          id: badge._id,
+          name: badge.name,
+          description: badge.description,
+          icon: badge.icon,
+          xpReward: badge.xpReward,
+        });
+      }
+    }
+
+    // 10. Atomically update User XP and AdventureScore using $inc
+    const updateOps = {
+      $inc: {
+        xp: totalRewardXP,
+        adventureScore: sessionDoc.quest.xpReward,
+      },
+    };
+
+    if (newBadgeIds.length > 0) {
+      updateOps.$addToSet = {
+        badges: { $each: newBadgeIds },
+      };
+    }
+
+    const updatedUser = await User.findByIdAndUpdate(
+      sessionDoc.user._id,
+      updateOps,
+      { session: dbSession, returnDocument: "after" }
+    );
+
+    // 11. Calculate & update level deterministically
+    const calculatedLevel = Math.floor(updatedUser.xp / 500) + 1;
+    if (updatedUser.level !== calculatedLevel) {
+      await User.findByIdAndUpdate(
+        sessionDoc.user._id,
+        { $set: { level: calculatedLevel } },
+        { session: dbSession }
+      );
+      updatedUser.level = calculatedLevel;
+    }
+
+    // 12. Commit ACID Transaction
+    await dbSession.commitTransaction();
+
+    // ==================================================
+    // 13. REAL-TIME PRIVACY SANITIZED SOCKET BROADCASTS
+    // ==================================================
+
+    if (io) {
+      // Broadcast to Partner room (NO EMAIL PII)
+      const partnerRoom = `partner:${partnerId}`;
+      io.to(partnerRoom).emit("quest:completed", {
+        message: "Participant completed the quest 🎉",
+        sessionId: lockedSession._id,
+        participant: {
+          id: updatedUser._id,
+          name: updatedUser.name,
+          city: updatedUser.city,
+        },
+        quest: {
+          id: sessionDoc.quest._id,
+          title: sessionDoc.quest.title,
+        },
+        experience: {
+          id: sessionDoc.experience._id,
+          name: sessionDoc.experience.name,
+        },
+        completedAt: lockedSession.completedAt,
+        reward: {
+          questXP: sessionDoc.quest.xpReward,
+          badgeXP: totalRewardXP - sessionDoc.quest.xpReward,
+          totalXPEarned: totalRewardXP,
+          totalXP: updatedUser.xp,
+          level: updatedUser.level,
+          adventureScore: updatedUser.adventureScore,
+        },
+      });
+
+      // Broadcast to Explorer private room to trigger celebration screen
+      const explorerRoom = `user:${updatedUser._id}`;
+      io.to(explorerRoom).emit("quest:verified", {
+        message: "Your quest visit has been verified by the partner! 🎉",
+        sessionId: lockedSession._id,
+        quest: {
+          id: sessionDoc.quest._id,
+          title: sessionDoc.quest.title,
+          category: sessionDoc.experience.category,
+        },
+        venue: {
+          id: sessionDoc.experience._id,
+          name: sessionDoc.experience.name,
+        },
+        reward: {
+          questXP: sessionDoc.quest.xpReward,
+          badgeXP: totalRewardXP - sessionDoc.quest.xpReward,
+          totalXPEarned: totalRewardXP,
+          totalXP: updatedUser.xp,
+          level: updatedUser.level,
+          adventureScore: updatedUser.adventureScore,
+        },
+        achievements: {
+          completedQuestCount,
+          badgesAwarded: awardedBadges,
+        },
+      });
+
+      console.log(`quest:completed emitted to ${partnerRoom} (sanitized, zero email PII) ⚡`);
+      console.log(`quest:verified emitted to ${explorerRoom} ⚡`);
+    }
+
+    return {
+      completion,
+      session: lockedSession,
+      quest: sessionDoc.quest,
+      experience: sessionDoc.experience,
+      participant: {
+        id: updatedUser._id,
+        name: updatedUser.name,
+        city: updatedUser.city,
+      },
+      reward: {
+        questXP: sessionDoc.quest.xpReward,
+        badgeXP: totalRewardXP - sessionDoc.quest.xpReward,
+        totalXPEarned: totalRewardXP,
+        totalXP: updatedUser.xp,
+        level: updatedUser.level,
+        adventureScore: updatedUser.adventureScore,
+      },
+      achievements: {
+        completedQuestCount,
+        badgesAwarded: awardedBadges,
+      },
+    };
+  } catch (error) {
+    await dbSession.abortTransaction();
+    throw error;
+  } finally {
+    dbSession.endSession();
+  }
 };
 
 module.exports = {
-  completeQuest,
+  completeQuestAtomic,
   QuestAlreadyCompletedError,
+  InvalidVerificationCodeError,
+  SessionExpiredError,
 };

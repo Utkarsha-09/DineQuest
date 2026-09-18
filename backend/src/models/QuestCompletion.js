@@ -20,6 +20,24 @@ const questCompletionSchema = new mongoose.Schema(
       required: true,
     },
 
+    session: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "QuestSession",
+      default: null,
+    },
+
+    verifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Partner",
+      default: null,
+    },
+
+    verificationMethod: {
+      type: String,
+      enum: ["PARTNER_DYNAMIC_QR", "PARTNER_PIN", "QR_LEGACY"],
+      default: "PARTNER_DYNAMIC_QR",
+    },
+
     xpEarned: {
       type: Number,
       required: true,

@@ -4,13 +4,18 @@ const router = express.Router();
 
 const {
   startQuestSession,
+  generateVerificationToken,
+  cancelQuestSession,
   getActiveQuestSessions,
 } = require("../controllers/questSessionController");
 
-const { protect } = require("../middleware/authMiddleware");
+const {
+  protect,
+  validateObjectId,
+} = require("../middleware/authMiddleware");
 
 // ======================================================
-// USER QUEST SESSION ROUTES
+// USER QUEST SESSION ROUTES (EXPLORER AUTHENTICATED)
 // ======================================================
 
 // Start a quest
@@ -25,6 +30,22 @@ router.get(
   "/active",
   protect,
   getActiveQuestSessions
+);
+
+// Generate dynamic 90-second single-use verification token & PIN
+router.post(
+  "/:sessionId/verification-token",
+  validateObjectId("sessionId"),
+  protect,
+  generateVerificationToken
+);
+
+// Cancel an active quest session
+router.post(
+  "/:sessionId/cancel",
+  validateObjectId("sessionId"),
+  protect,
+  cancelQuestSession
 );
 
 module.exports = router;

@@ -28,8 +28,8 @@ const questSessionSchema = new mongoose.Schema(
 
     verificationMethod: {
       type: String,
-      enum: ["QR", "LOCATION", "PARTNER_MANUAL"],
-      default: "QR",
+      enum: ["PARTNER_DYNAMIC_QR", "PARTNER_PIN", "QR_LEGACY", "LOCATION", "PARTNER_MANUAL"],
+      default: "PARTNER_DYNAMIC_QR",
     },
 
     startedAt: {
@@ -37,9 +37,50 @@ const questSessionSchema = new mongoose.Schema(
       default: Date.now,
     },
 
+    expiresAt: {
+      type: Date,
+      required: true,
+      default: () => new Date(Date.now() + 24 * 60 * 60 * 1000), // 24-hour expiration
+    },
+
     completedAt: {
       type: Date,
       default: null,
+    },
+
+    qrVerifiedAt: {
+      type: Date,
+      default: null,
+    },
+
+    verifiedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Partner",
+      default: null,
+    },
+
+    // Dynamic short-lived verification security (single-use, 90s TTL)
+    dynamicVerification: {
+      tokenHash: {
+        type: String,
+        default: null,
+      },
+      pinHash: {
+        type: String,
+        default: null,
+      },
+      expiresAt: {
+        type: Date,
+        default: null,
+      },
+      isUsed: {
+        type: Boolean,
+        default: false,
+      },
+      usedAt: {
+        type: Date,
+        default: null,
+      },
     },
 
     lastKnownLatitude: {
@@ -51,14 +92,18 @@ const questSessionSchema = new mongoose.Schema(
       type: Number,
       default: null,
     },
-
-    qrVerifiedAt: {
-      type: Date,
-      default: null,
-    },
   },
   {
     timestamps: true,
+  }
+);
+
+// Unique partial index: Prevent multiple ACTIVE sessions for the same user + quest
+questSessionSchema.index(
+  { user: 1, quest: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: "ACTIVE" },
   }
 );
 
