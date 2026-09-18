@@ -1,9 +1,19 @@
+require("dotenv").config();
 const { io } = require("socket.io-client");
 
-const SOCKET_URL = "http://localhost:5000";
+const SOCKET_URL = process.env.SOCKET_URL || "http://localhost:5000";
 
 const partnerLogin = async () => {
   try {
+    const email = process.env.TEST_PARTNER_EMAIL;
+    const password = process.env.TEST_PARTNER_PASSWORD;
+
+    if (!email || !password) {
+      throw new Error(
+        "TEST_PARTNER_EMAIL and TEST_PARTNER_PASSWORD environment variables are required"
+      );
+    }
+
     const response = await fetch(
       "http://localhost:5000/api/partners/login",
       {
@@ -12,8 +22,8 @@ const partnerLogin = async () => {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          email: "partner@dinequest.com",
-          password: "Partner@12345",
+          email,
+          password,
         }),
       }
     );
