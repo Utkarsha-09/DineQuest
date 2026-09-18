@@ -54,6 +54,7 @@ const questCompletionRoutes = require("./src/routes/questCompletionRoutes");
 const badgeRoutes = require("./src/routes/badgeRoutes");
 const questSessionRoutes = require("./src/routes/questSessionRoutes");
 const partnerRoutes = require("./src/routes/partnerRoutes");
+const socialRoutes = require("./src/routes/socialRoutes");
 const healthRoutes = require("./src/routes/healthRoutes");
 
 const { apiLimiter } = require("./src/middleware/rateLimiter");
@@ -149,6 +150,7 @@ app.use("/api/quest-completions", questCompletionRoutes);
 app.use("/api/badges", badgeRoutes);
 app.use("/api/quest-sessions", questSessionRoutes);
 app.use("/api/partners", partnerRoutes);
+app.use("/api/social", socialRoutes);
 
 // ======================================================
 // 404 HANDLER

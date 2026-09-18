@@ -150,8 +150,39 @@ const validateObjectId = (...paramNames) => {
   };
 };
 
+// ======================================================
+// OPTIONAL AUTHENTICATE MIDDLEWARE
+// Attaches req.auth and req.user if valid token present, but does not reject if unauthenticated
+// ======================================================
+const optionalAuthenticate = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith("Bearer ")) {
+      const token = authHeader.split(" ")[1];
+      if (token && process.env.JWT_SECRET) {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (decoded.userId) {
+          const user = await User.findById(decoded.userId).select("-password");
+          if (user) {
+            req.user = user;
+            req.auth = {
+              id: user._id,
+              role: user.role || "USER",
+              type: "USER",
+            };
+          }
+        }
+      }
+    }
+  } catch {
+    // Optional auth: silently proceed as anonymous visitor
+  }
+  return next();
+};
+
 module.exports = {
   authenticate,
+  optionalAuthenticate,
   requireRole,
   protect,
   protectPartner,

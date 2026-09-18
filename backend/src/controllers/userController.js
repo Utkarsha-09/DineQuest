@@ -2,8 +2,15 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
 const User = require("../models/User");
+const Follow = require("../models/Follow");
 const LeaderboardSnapshot = require("../models/LeaderboardSnapshot");
 const QuestCompletion = require("../models/QuestCompletion");
+const {
+  generatePublicId,
+  normalizeUsername,
+  sanitizeForUsername,
+  isValidUsername,
+} = require("../utils/identityUtils");
 
 // ======================================================
 // CREATE USER / REGISTER
@@ -46,12 +53,54 @@ const createUser = async (req, res, next) => {
       });
     }
 
+    // Process and validate username
+    let finalUsername = "";
+    if (req.body.username) {
+      finalUsername = normalizeUsername(req.body.username);
+      if (!isValidUsername(finalUsername)) {
+        return res.status(400).json({
+          message:
+            "Username must be 3-24 characters alphanumeric or underscore",
+        });
+      }
+      const usernameExists = await User.findOne({ username: finalUsername });
+      if (usernameExists) {
+        return res.status(409).json({
+          message: "Username is already taken",
+        });
+      }
+    } else {
+      // Auto-generate clean username candidate from name or email
+      let base = sanitizeForUsername(name);
+      if (!base || base.length < 3) {
+        base = sanitizeForUsername(normalizedEmail.split("@")[0]);
+      }
+      if (!base || base.length < 3) {
+        base = "explorer";
+      }
+      base = base.slice(0, 18);
+      let candidate = base;
+      let counter = 1;
+      while (await User.findOne({ username: candidate })) {
+        candidate = `${base}_${counter++}`;
+      }
+      finalUsername = candidate;
+    }
+
+    // Generate guaranteed unique publicId
+    let publicId = generatePublicId();
+    while (await User.findOne({ publicId })) {
+      publicId = generatePublicId();
+    }
+
     const hashedPassword =
       await bcrypt.hash(password, 12);
 
     const user = await User.create({
       name: name.trim(),
       email: normalizedEmail,
+      username: finalUsername,
+      publicId,
       password: hashedPassword,
       city: city ? city.trim() : "",
       role: "USER",
@@ -63,6 +112,8 @@ const createUser = async (req, res, next) => {
 
       user: {
         id: user._id,
+        publicId: user.publicId,
+        username: user.username,
         name: user.name,
         email: user.email,
         role: user.role,
@@ -71,13 +122,20 @@ const createUser = async (req, res, next) => {
         level: user.level,
         adventureScore:
           user.adventureScore,
+        followersCount: user.followersCount || 0,
+        followingCount: user.followingCount || 0,
+        friendsCount: user.friendsCount || 0,
         badges: user.badges,
       },
     });
   } catch (error) {
     if (error.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0] || "credential";
       return res.status(409).json({
-        message: "A user with this email already exists",
+        message:
+          field === "username"
+            ? "Username is already taken"
+            : "A user with this email already exists",
       });
     }
 
@@ -157,10 +215,17 @@ const loginUser = async (req, res, next) => {
 
       user: {
         id: user._id,
+        publicId: user.publicId,
+        username: user.username,
         name: user.name,
         email: user.email,
         role: user.role || "USER",
         city: user.city,
+        bio: user.bio || "",
+        avatar: user.avatar || "",
+        followersCount: user.followersCount || 0,
+        followingCount: user.followingCount || 0,
+        friendsCount: user.friendsCount || 0,
         xp: user.xp,
         level: user.level,
         adventureScore:
@@ -200,7 +265,7 @@ const getLeaderboard = async (
     const users =
       await User.find(filter)
         .select(
-          "name city xp level adventureScore badges createdAt"
+          "name username publicId avatar city xp level adventureScore badges createdAt"
         )
         .populate("badges")
         .sort({
@@ -252,6 +317,9 @@ const getLeaderboard = async (
       leaderboard.push({
         rank: currentRank,
         name: user.name,
+        username: user.username,
+        publicId: user.publicId,
+        avatar: user.avatar || "",
         city: user.city,
         xp: user.xp,
         level: user.level,
@@ -392,8 +460,15 @@ const getUserProfile = async (
     res.status(200).json({
       profile: {
         id: user._id,
+        publicId: user.publicId,
+        username: user.username,
         name: user.name,
         email: user.email,
+        bio: user.bio || "",
+        avatar: user.avatar || "",
+        followersCount: user.followersCount || 0,
+        followingCount: user.followingCount || 0,
+        friendsCount: user.friendsCount || 0,
         city: user.city,
         xp: user.xp,
         level: user.level,
@@ -413,9 +488,175 @@ const getUserProfile = async (
   }
 };
 
+// ======================================================
+// PUBLIC EXPLORER PROFILE (LOOKUP BY publicId OR @username)
+// Strictly sanitized: NEVER exposes MongoDB _id, email, password, role, isTestUser
+// ======================================================
+
+const getPublicProfile = async (req, res, next) => {
+  try {
+    const { identifier } = req.params;
+
+    if (!identifier) {
+      return res.status(400).json({
+        message: "Identifier parameter is required",
+      });
+    }
+
+    const cleanId = identifier.trim().toLowerCase();
+    let query = {};
+
+    if (cleanId.startsWith("dq_")) {
+      query = { publicId: cleanId };
+    } else {
+      const uname = cleanId.startsWith("@") ? cleanId.slice(1) : cleanId;
+      query = { $or: [{ publicId: cleanId }, { username: uname }] };
+    }
+
+    const targetUser = await User.findOne(query)
+      .select("-password -email -role -isTestUser -__v")
+      .populate("badges");
+
+    if (!targetUser) {
+      return res.status(404).json({
+        message: "Explorer not found",
+      });
+    }
+
+    // Determine relationship with authenticated requester (if provided)
+    let isSelf = false;
+    let isFollowing = false;
+    let isFollowedBy = false;
+    let isFriend = false;
+
+    if (req.auth && req.auth.id) {
+      const requesterId = req.auth.id.toString();
+      const targetId = targetUser._id.toString();
+
+      if (requesterId === targetId) {
+        isSelf = true;
+      } else {
+        const [outboundFollow, inboundFollow] = await Promise.all([
+          Follow.findOne({ follower: req.auth.id, following: targetUser._id }),
+          Follow.findOne({ follower: targetUser._id, following: req.auth.id }),
+        ]);
+
+        isFollowing = !!outboundFollow;
+        isFollowedBy = !!inboundFollow;
+        isFriend = isFollowing && isFollowedBy;
+      }
+    }
+
+    const relationship = {
+      isSelf,
+      isFollowing,
+      isFollowedBy,
+      isFriend,
+    };
+
+    // Privacy settings check
+    const privacy = targetUser.privacy || {};
+    const profileVisibility = privacy.profileVisibility || "PUBLIC";
+
+    if (profileVisibility === "PRIVATE" && !isSelf) {
+      return res.status(200).json({
+        publicProfile: {
+          publicId: targetUser.publicId,
+          username: targetUser.username,
+          name: targetUser.name,
+          avatar: targetUser.avatar || "",
+          isPrivate: true,
+          relationship,
+        },
+      });
+    }
+
+    // Compute leaderboard ranking
+    const higherGlobal = await User.countDocuments({
+      adventureScore: { $gt: targetUser.adventureScore },
+      isTestUser: { $ne: true },
+    });
+
+    const tieGlobal = await User.countDocuments({
+      adventureScore: targetUser.adventureScore,
+      $or: [
+        { xp: { $gt: targetUser.xp } },
+        { xp: targetUser.xp, createdAt: { $lt: targetUser.createdAt } },
+      ],
+      isTestUser: { $ne: true },
+    });
+
+    const globalRank = higherGlobal + tieGlobal + 1;
+
+    let cityRank = null;
+    if (targetUser.city) {
+      const higherCity = await User.countDocuments({
+        city: targetUser.city,
+        adventureScore: { $gt: targetUser.adventureScore },
+        isTestUser: { $ne: true },
+      });
+
+      const tieCity = await User.countDocuments({
+        city: targetUser.city,
+        adventureScore: targetUser.adventureScore,
+        $or: [
+          { xp: { $gt: targetUser.xp } },
+          { xp: targetUser.xp, createdAt: { $lt: targetUser.createdAt } },
+        ],
+        isTestUser: { $ne: true },
+      });
+
+      cityRank = higherCity + tieCity + 1;
+    }
+
+    // Completed quest count check against activity privacy
+    const activityVisibility = privacy.activityVisibility || "PUBLIC";
+    let completedQuestCount = null;
+
+    const canViewActivity =
+      isSelf ||
+      activityVisibility === "PUBLIC" ||
+      (activityVisibility === "FRIENDS_ONLY" && isFriend);
+
+    if (canViewActivity) {
+      completedQuestCount = await QuestCompletion.countDocuments({
+        user: targetUser._id,
+      });
+    }
+
+    res.status(200).json({
+      publicProfile: {
+        publicId: targetUser.publicId,
+        username: targetUser.username,
+        name: targetUser.name,
+        bio: targetUser.bio || "",
+        avatar: targetUser.avatar || "",
+        city: targetUser.city || "",
+        xp: targetUser.xp,
+        level: targetUser.level,
+        adventureScore: targetUser.adventureScore,
+        followersCount: targetUser.followersCount || 0,
+        followingCount: targetUser.followingCount || 0,
+        friendsCount: targetUser.friendsCount || 0,
+        badges: targetUser.badges || [],
+        ranking: {
+          global: globalRank,
+          city: cityRank,
+        },
+        completedQuests: completedQuestCount,
+        relationship,
+        createdAt: targetUser.createdAt,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createUser,
   loginUser,
   getLeaderboard,
   getUserProfile,
+  getPublicProfile,
 };

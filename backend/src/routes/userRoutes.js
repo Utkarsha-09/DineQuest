@@ -7,10 +7,12 @@ const {
   loginUser,
   getLeaderboard,
   getUserProfile,
+  getPublicProfile,
 } = require("../controllers/userController");
 
 const {
   authenticate,
+  optionalAuthenticate,
   validateObjectId,
 } = require("../middleware/authMiddleware");
 
@@ -26,6 +28,9 @@ router.post("/login", authLimiter, loginUser);
 
 // Leaderboard (public read)
 router.get("/leaderboard", getLeaderboard);
+
+// Public Explorer Profile (by publicId or @username, optional auth for relationship state)
+router.get("/public/:identifier", optionalAuthenticate, getPublicProfile);
 
 // Profile (authenticated, owner/admin only, validated ObjectId)
 router.get(
