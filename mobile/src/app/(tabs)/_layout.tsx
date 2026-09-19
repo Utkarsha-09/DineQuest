@@ -70,11 +70,11 @@ export default function TabsLayout() {
         }}
       />
 
-      {/* 3. SCAN TAB (Elevated Central Action) */}
+      {/* 3. DISCOVER TAB (Elevated Central Discovery Action) */}
       <Tabs.Screen
-        name="scan"
+        name="discover"
         options={{
-          title: "Scan",
+          title: "Discover",
           tabBarIcon: ({ focused }) => (
             <View
               style={[
@@ -83,7 +83,7 @@ export default function TabsLayout() {
               ]}
             >
               <Ionicons
-                name="qr-code"
+                name={focused ? "sparkles" : "sparkles-outline"}
                 size={22}
                 color={focused ? Colors.textInverse : Colors.accentPrimary}
               />
@@ -96,9 +96,17 @@ export default function TabsLayout() {
                 { color: focused ? Colors.accentPrimary : Colors.textTertiary },
               ]}
             >
-              Scan
+              Discover
             </Text>
           ),
+        }}
+      />
+
+      {/* Legacy Scan Route (Preserved for in-quest check-ins, hidden from bottom tab navigation) */}
+      <Tabs.Screen
+        name="scan"
+        options={{
+          href: null,
         }}
       />
 

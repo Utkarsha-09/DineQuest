@@ -18,11 +18,25 @@ export type UserRanking = {
   city: number | null;
 };
 
+export type UserPrivacy = {
+  profileVisibility?: "PUBLIC" | "FRIENDS_ONLY" | "PRIVATE";
+  activityVisibility?: "PUBLIC" | "FRIENDS_ONLY" | "PRIVATE";
+  allowMessagesFrom?: "EVERYONE" | "FRIENDS" | "NONE";
+};
+
 export type UserProfile = {
   id: string;
+  publicId?: string;
+  username?: string;
   name: string;
   email: string;
+  bio?: string;
+  avatar?: string;
   city: string;
+  followersCount?: number;
+  followingCount?: number;
+  friendsCount?: number;
+  privacy?: UserPrivacy;
   xp: number;
   level: number;
   adventureScore: number;
@@ -34,6 +48,9 @@ export type UserProfile = {
 export type LeaderboardPlayer = {
   rank: number;
   name: string;
+  username?: string;
+  publicId?: string;
+  avatar?: string;
   city?: string;
   xp: number;
   level?: number;
@@ -76,9 +93,17 @@ export const fetchUserProfile = async (
     if (result && result.profile) {
       return {
         id: String(result.profile.id || result.profile._id || userId),
+        publicId: result.profile.publicId || undefined,
+        username: result.profile.username || undefined,
         name: result.profile.name || "",
         email: result.profile.email || "",
+        bio: result.profile.bio || "",
+        avatar: result.profile.avatar || "default",
         city: result.profile.city || "",
+        followersCount: typeof result.profile.followersCount === "number" ? result.profile.followersCount : 0,
+        followingCount: typeof result.profile.followingCount === "number" ? result.profile.followingCount : 0,
+        friendsCount: typeof result.profile.friendsCount === "number" ? result.profile.friendsCount : 0,
+        privacy: result.profile.privacy,
         xp: typeof result.profile.xp === "number" ? result.profile.xp : 0,
         level:
           typeof result.profile.level === "number"

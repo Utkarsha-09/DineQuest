@@ -1,14 +1,16 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useUser } from "../../context/UserContext";
 import { fetchLeaderboard } from "../../services/user";
@@ -25,6 +27,7 @@ import {
   DineQuestCard,
   DineQuestTransitionLoader,
   LeaderboardRow,
+  LevelBadge,
   PlayerCard,
   SectionHeader,
 } from "../../components/dinequest";
@@ -33,6 +36,8 @@ import { useScreenTransition } from "../../hooks/useScreenTransition";
 type Player = {
   id: string;
   name: string;
+  publicId?: string;
+  username?: string;
   city?: string;
   xp: number;
   level: number;
@@ -53,13 +58,15 @@ const getPlayerIcon = (name: string, isCurrentUser?: boolean) => {
 };
 
 export default function CommunityScreen() {
+  const router = useRouter();
   const { user } = useUser();
   const [players, setPlayers] = useState<Player[]>([]);
+  const [activeSegment, setActiveSegment] = useState<"leaderboard" | "explorers">("leaderboard");
+  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
   const showLoader = useScreenTransition(650);
-
 
   const loadLeaderboardData = useCallback(
     async (isPullToRefresh = false) => {
@@ -97,6 +104,8 @@ export default function CommunityScreen() {
                   ? String(itemUserId)
                   : `player-${index}-${item.name}`,
                 name: item.name,
+                publicId: (item as any)?.publicId,
+                username: (item as any)?.username,
                 city: item.city,
                 xp: typeof item.xp === "number" ? item.xp : 0,
                 level:
@@ -150,6 +159,34 @@ export default function CommunityScreen() {
 
   const topThree = players.slice(0, 3);
 
+  const handleOpenPlayerProfile = useCallback(
+    (player: Player) => {
+      const identifier =
+        player.publicId ||
+        player.username ||
+        (player.isCurrentUser ? user?.publicId || user?.username : null);
+
+      if (identifier) {
+        router.push({
+          pathname: "/public-profile" as any,
+          params: { identifier },
+        });
+      }
+    },
+    [router, user?.publicId, user?.username]
+  );
+
+  const filteredExplorers = useMemo(() => {
+    if (!searchQuery.trim()) return players;
+    const q = searchQuery.toLowerCase().trim().replace(/^@/, "");
+    return players.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        (p.username && p.username.toLowerCase().includes(q)) ||
+        (p.city && p.city.toLowerCase().includes(q))
+    );
+  }, [players, searchQuery]);
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       {showLoader && (
@@ -174,7 +211,7 @@ export default function CommunityScreen() {
         }
       >
         {/* ===================================================
-            A. TOP HEADER — CITY LEADERBOARD
+            A. TOP HEADER — CITY LEADERBOARD & COMMUNITY
         =================================================== */}
         <View style={styles.header}>
           <View style={styles.headerTitleCol}>
@@ -183,22 +220,79 @@ export default function CommunityScreen() {
                 ? user.city.toUpperCase()
                 : "YOUR CITY"}
             </Text>
-            <Text style={styles.headerTitle}>City Leaderboard</Text>
+            <Text style={styles.headerTitle}>DineQuest Community</Text>
             <Text style={styles.headerSubtitle}>
-              Top explorers ranked by XP earned
+              Discover explorers, standings, and public profiles
             </Text>
           </View>
 
           <View style={styles.trophyRing}>
-            <Ionicons name="trophy" size={22} color={Colors.accentReward} />
+            <Ionicons name="people" size={22} color={Colors.accentPrimary} />
           </View>
+        </View>
+
+        {/* ===================================================
+            SEGMENTED TOGGLE (LEADERBOARD vs EXPLORERS)
+        =================================================== */}
+        <View style={styles.segmentBar}>
+          <Pressable
+            style={[
+              styles.segmentTab,
+              activeSegment === "leaderboard" && styles.segmentTabActive,
+            ]}
+            onPress={() => setActiveSegment("leaderboard")}
+          >
+            <Ionicons
+              name="trophy-outline"
+              size={14}
+              color={
+                activeSegment === "leaderboard"
+                  ? Colors.accentPrimary
+                  : Colors.textTertiary
+              }
+            />
+            <Text
+              style={[
+                styles.segmentText,
+                activeSegment === "leaderboard" && styles.segmentTextActive,
+              ]}
+            >
+              LEADERBOARD
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={[
+              styles.segmentTab,
+              activeSegment === "explorers" && styles.segmentTabActive,
+            ]}
+            onPress={() => setActiveSegment("explorers")}
+          >
+            <Ionicons
+              name="filter-outline"
+              size={14}
+              color={
+                activeSegment === "explorers"
+                  ? Colors.accentPrimary
+                  : Colors.textTertiary
+              }
+            />
+            <Text
+              style={[
+                styles.segmentText,
+                activeSegment === "explorers" && styles.segmentTextActive,
+              ]}
+            >
+              FILTER EXPLORERS
+            </Text>
+          </Pressable>
         </View>
 
         {loading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={Colors.accentPrimary} />
             <Text style={styles.loadingText}>
-              Loading leaderboard...
+              Loading community data...
             </Text>
           </View>
         ) : error ? (
@@ -213,9 +307,9 @@ export default function CommunityScreen() {
                 color={Colors.accentDanger}
               />
             </View>
-            <Text style={styles.errorTitle}>Couldn't Load Leaderboard</Text>
+            <Text style={styles.errorTitle}>Couldn't Load Community</Text>
             <Text style={styles.errorSubtitle}>
-              Unable to reach the city leaderboard. Please check your
+              Unable to reach community data. Please check your
               connection and try again.
             </Text>
             <DineQuestButton
@@ -227,7 +321,102 @@ export default function CommunityScreen() {
               style={styles.retryBtn}
             />
           </DineQuestCard>
+        ) : activeSegment === "explorers" ? (
+          /* ===================================================
+              LEADERBOARD EXPLORER FILTER VIEW
+          =================================================== */
+          <View style={styles.discoveryContainer}>
+            <View style={styles.searchBox}>
+              <Ionicons name="search" size={16} color={Colors.textTertiary} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Filter leaderboard by name or @username..."
+                placeholderTextColor={Colors.textTertiary}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              {searchQuery.length > 0 && (
+                <Pressable onPress={() => setSearchQuery("")} hitSlop={8}>
+                  <Ionicons name="close-circle" size={16} color={Colors.textTertiary} />
+                </Pressable>
+              )}
+            </View>
+
+            <SectionHeader
+              title="Leaderboard Explorers"
+              subtitle="Filter and open public profiles for participants on this leaderboard"
+              badge={filteredExplorers.length}
+            />
+
+            {filteredExplorers.length === 0 ? (
+              <View style={styles.emptyState}>
+                <View style={styles.emptyIconRing}>
+                  <Ionicons name="person-outline" size={28} color={Colors.textTertiary} />
+                </View>
+                <Text style={styles.emptyTitle}>No matching explorers</Text>
+                <Text style={styles.emptySubtitle}>
+                  No explorers on the current city leaderboard match "{searchQuery}".
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.explorerCardsList}>
+                {filteredExplorers.map((player) => {
+                  const hasIdentifier = Boolean(player.publicId || player.username || player.isCurrentUser);
+                  return (
+                    <Pressable
+                      key={player.id}
+                      style={({ pressed }) => [
+                        styles.explorerCard,
+                        pressed && styles.pressedCard,
+                      ]}
+                      disabled={!hasIdentifier}
+                      onPress={() => handleOpenPlayerProfile(player)}
+                    >
+                      <View style={styles.explorerCardLeft}>
+                        <View style={styles.explorerAvatarRing}>
+                          <Text style={styles.explorerAvatarEmoji}>{player.icon}</Text>
+                        </View>
+                        <View style={styles.explorerMeta}>
+                          <View style={styles.explorerNameRow}>
+                            <Text style={styles.explorerCardName} numberOfLines={1}>
+                              {player.name}
+                            </Text>
+                            {player.isCurrentUser && (
+                              <View style={styles.youTagSmall}>
+                                <Text style={styles.youTagTextSmall}>YOU</Text>
+                              </View>
+                            )}
+                          </View>
+                          {player.username && (
+                            <Text style={styles.explorerUsername}>
+                              @{player.username}
+                            </Text>
+                          )}
+                          <Text style={styles.explorerCityText}>
+                            {player.city || "Explorer"} · {player.xp.toLocaleString()} XP
+                          </Text>
+                        </View>
+                      </View>
+
+                      <View style={styles.explorerCardRight}>
+                        <LevelBadge level={player.level} size="sm" />
+                        <View style={styles.viewProfileBtn}>
+                          <Text style={styles.viewProfileText}>VIEW</Text>
+                          <Ionicons name="chevron-forward" size={12} color={Colors.accentPrimary} />
+                        </View>
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
+          </View>
         ) : (
+          /* ===================================================
+              LEADERBOARD VIEW
+          =================================================== */
           <>
             {/* ===================================================
                 B. YOUR POSITION CARD
@@ -287,7 +476,7 @@ export default function CommunityScreen() {
               <View style={styles.podiumSection}>
                 <SectionHeader
                   title="Top Explorers"
-                  subtitle="This city's leading adventurers"
+                  subtitle="This city's leading adventurers · Tap to view profile"
                 />
 
                 <View style={styles.podiumContainer}>
@@ -299,6 +488,7 @@ export default function CommunityScreen() {
                       xp={topThree[1].xp}
                       avatarEmoji={topThree[1].icon}
                       isCurrentUser={topThree[1].isCurrentUser}
+                      onPress={() => handleOpenPlayerProfile(topThree[1])}
                       style={styles.podiumCard2}
                     />
                   ) : (
@@ -313,6 +503,7 @@ export default function CommunityScreen() {
                       xp={topThree[0].xp}
                       avatarEmoji={topThree[0].icon}
                       isCurrentUser={topThree[0].isCurrentUser}
+                      onPress={() => handleOpenPlayerProfile(topThree[0])}
                       style={styles.podiumCard1}
                     />
                   ) : null}
@@ -325,6 +516,7 @@ export default function CommunityScreen() {
                       xp={topThree[2].xp}
                       avatarEmoji={topThree[2].icon}
                       isCurrentUser={topThree[2].isCurrentUser}
+                      onPress={() => handleOpenPlayerProfile(topThree[2])}
                       style={styles.podiumCard3}
                     />
                   ) : (
@@ -340,7 +532,7 @@ export default function CommunityScreen() {
             <View style={styles.standingsSection}>
               <SectionHeader
                 title="All Rankings"
-                subtitle="Every explorer in your city, by XP"
+                subtitle="Every explorer in your city, by XP · Tap row to view profile"
                 badge={players.length}
               />
 
@@ -370,6 +562,7 @@ export default function CommunityScreen() {
                       city={player.city}
                       avatarEmoji={player.icon}
                       isCurrentUser={player.isCurrentUser}
+                      onPress={() => handleOpenPlayerProfile(player)}
                     />
                   ))}
                 </View>
@@ -697,5 +890,148 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: Typography.sizes.meta,
     lineHeight: Typography.lineHeights.meta,
+  },
+
+  /* Segment Bar */
+  segmentBar: {
+    flexDirection: "row",
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    padding: 4,
+    marginBottom: Spacing.xl,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+  },
+  segmentTab: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: Spacing.sm,
+    gap: Spacing.xs,
+    borderRadius: Radii.md,
+  },
+  segmentTabActive: {
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderAccent,
+  },
+  segmentText: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+  },
+  segmentTextActive: {
+    color: Colors.accentPrimary,
+  },
+
+  /* Explorer Discovery & Search */
+  discoveryContainer: {
+    marginBottom: Spacing.xl,
+  },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.md,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    gap: Spacing.sm,
+    marginBottom: Spacing.lg,
+  },
+  searchInput: {
+    flex: 1,
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.bodySm,
+    paddingVertical: 0,
+  },
+  explorerCardsList: {
+    gap: Spacing.sm,
+  },
+  explorerCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.md,
+    ...Elevation.card,
+  },
+  pressedCard: {
+    backgroundColor: Colors.surfaceInteractiveHover,
+  },
+  explorerCardLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    flex: 1,
+  },
+  explorerAvatarRing: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  explorerAvatarEmoji: {
+    fontSize: 22,
+  },
+  explorerMeta: {
+    flex: 1,
+  },
+  explorerNameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  explorerCardName: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
+  },
+  youTagSmall: {
+    backgroundColor: Colors.accentPrimary,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+    borderRadius: Radii.sm,
+  },
+  youTagTextSmall: {
+    color: Colors.textInverse,
+    fontSize: 9,
+    fontWeight: Typography.weights.black,
+  },
+  explorerUsername: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.semiBold,
+    marginTop: 1,
+  },
+  explorerCityText: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    marginTop: 2,
+  },
+  explorerCardRight: {
+    alignItems: "flex-end",
+    gap: Spacing.xs,
+  },
+  viewProfileBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+  },
+  viewProfileText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.black,
+    letterSpacing: Typography.letterSpacing.wide,
   },
 });

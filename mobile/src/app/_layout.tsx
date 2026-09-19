@@ -36,7 +36,9 @@ export default function RootLayout() {
         firstSegment === "active-quest" ||
         firstSegment === "settings" ||
         firstSegment === "account" ||
-        firstSegment === "design-system-preview";
+        firstSegment === "design-system-preview" ||
+        (firstSegment as string) === "public-profile" ||
+        (firstSegment as string) === "messages";
 
       let token: string | null = null;
 
@@ -142,6 +144,8 @@ export default function RootLayout() {
         <Stack.Screen name="settings" />
         <Stack.Screen name="account" />
         <Stack.Screen name="design-system-preview" />
+        <Stack.Screen name="public-profile" />
+        <Stack.Screen name="messages" />
       </Stack>
     </UserProvider>
   );

@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -58,8 +59,16 @@ export default function ProfileScreen() {
   const [history, setHistory] = useState<QuestHistoryItem[]>([]);
   const [currentStreak, setCurrentStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
+  const [copiedId, setCopiedId] = useState(false);
   const [loading, setLoading] = useState(true);
   const showLoader = useScreenTransition(650);
+
+  const handleCopyPublicId = useCallback(() => {
+    if (user?.publicId) {
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 2000);
+    }
+  }, [user?.publicId]);
 
   const loadProfileData = useCallback(async () => {
     try {
@@ -197,21 +206,39 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open settings"
-            onPress={() => router.push("/settings")}
-            style={({ pressed }) => [
-              styles.settingsBtn,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons
-              name="settings-outline"
-              size={20}
-              color={Colors.textPrimary}
-            />
-          </Pressable>
+          <View style={styles.headerActionRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open direct messages"
+              onPress={() => router.push("/messages" as any)}
+              style={({ pressed }) => [
+                styles.headerIconBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={20}
+                color={Colors.accentPrimary}
+              />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open settings"
+              onPress={() => router.push("/settings")}
+              style={({ pressed }) => [
+                styles.headerIconBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name="settings-outline"
+                size={20}
+                color={Colors.textPrimary}
+              />
+            </Pressable>
+          </View>
         </View>
 
         {showProfileSpinner ? (
@@ -235,6 +262,9 @@ export default function ProfileScreen() {
                   <Text style={styles.identityName} numberOfLines={1}>
                     {explorerName}
                   </Text>
+                  {user?.username && (
+                    <Text style={styles.identityUsername}>@{user.username}</Text>
+                  )}
                   <Text style={styles.identityCity}>{explorerCity}</Text>
                   <View style={styles.identityBadgeRow}>
                     <LevelBadge level={level} size="sm" />
@@ -251,6 +281,75 @@ export default function ProfileScreen() {
                       </View>
                     ) : null}
                   </View>
+                </View>
+              </View>
+
+              {/* Public DineQuest ID Pill with Copy */}
+              {user?.publicId && (
+                <View style={styles.publicIdContainer}>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.publicIdPill,
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={handleCopyPublicId}
+                    accessibilityRole="button"
+                    accessibilityLabel="Copy DineQuest ID"
+                  >
+                    <Ionicons
+                      name="shield-checkmark"
+                      size={13}
+                      color={Colors.accentPrimary}
+                    />
+                    <Text style={styles.publicIdText}>{user.publicId}</Text>
+                    <View style={styles.copyBadge}>
+                      <Ionicons
+                        name={copiedId ? "checkmark" : "copy-outline"}
+                        size={11}
+                        color={copiedId ? Colors.accentPrimary : Colors.textSecondary}
+                      />
+                      <Text
+                        style={[
+                          styles.copyBadgeText,
+                          copiedId && styles.copyBadgeTextSuccess,
+                        ]}
+                      >
+                        {copiedId ? "COPIED" : "COPY"}
+                      </Text>
+                    </View>
+                  </Pressable>
+
+                  <Pressable
+                    style={styles.viewPublicLink}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/public-profile" as any,
+                        params: { identifier: user.publicId || user.username },
+                      })
+                    }
+                  >
+                    <Text style={styles.viewPublicText}>Public Card →</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              {/* Social Relationship Counters (Followers, Following, Friends) */}
+              <View style={styles.socialBar}>
+                <View style={styles.socialCell}>
+                  <Text style={styles.socialValue}>{user?.followersCount ?? 0}</Text>
+                  <Text style={styles.socialLabel}>Followers</Text>
+                </View>
+                <View style={styles.socialDivider} />
+                <View style={styles.socialCell}>
+                  <Text style={styles.socialValue}>{user?.followingCount ?? 0}</Text>
+                  <Text style={styles.socialLabel}>Following</Text>
+                </View>
+                <View style={styles.socialDivider} />
+                <View style={styles.socialCell}>
+                  <Text style={[styles.socialValue, styles.socialValueGold]}>
+                    {user?.friendsCount ?? 0}
+                  </Text>
+                  <Text style={styles.socialLabel}>Friends</Text>
                 </View>
               </View>
 
@@ -569,6 +668,21 @@ const styles = StyleSheet.create({
     fontSize: Typography.sizes.meta,
     fontWeight: Typography.weights.medium,
   },
+  headerActionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+  },
+  headerIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: Radii.md,
+    backgroundColor: Colors.surfaceElevated,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   settingsBtn: {
     width: 40,
     height: 40,
@@ -611,7 +725,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.lg,
-    marginBottom: Spacing.lg,
+    marginBottom: Spacing.md,
   },
   avatarRing: {
     width: 64,
@@ -639,11 +753,113 @@ const styles = StyleSheet.create({
     letterSpacing: Typography.letterSpacing.snug,
     marginBottom: 2,
   },
+  identityUsername: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.meta,
+    fontWeight: Typography.weights.bold,
+    marginBottom: 2,
+  },
   identityCity: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.meta,
     fontWeight: Typography.weights.medium,
     marginBottom: Spacing.xs,
+  },
+
+  /* Public ID Pill & Share */
+  publicIdContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: Radii.md,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    marginBottom: Spacing.md,
+  },
+  publicIdPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    flex: 1,
+  },
+  publicIdText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.micro,
+    fontFamily: Platform.select({ ios: "Menlo", android: "monospace" }),
+    fontWeight: Typography.weights.semiBold,
+    letterSpacing: 0.5,
+  },
+  copyBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: Colors.surfaceInteractive,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    marginLeft: Spacing.xs,
+  },
+  copyBadgeText: {
+    color: Colors.textSecondary,
+    fontSize: 9,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: 0.5,
+  },
+  copyBadgeTextSuccess: {
+    color: Colors.accentPrimary,
+  },
+  viewPublicLink: {
+    paddingVertical: 2,
+    paddingHorizontal: Spacing.xs,
+  },
+  viewPublicText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+  },
+
+  /* Social Bar (Followers, Following, Friends) */
+  socialBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.surfaceElevated,
+    borderRadius: Radii.md,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    marginBottom: Spacing.lg,
+  },
+  socialCell: {
+    flex: 1,
+    alignItems: "center",
+  },
+  socialValue: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h4,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.tight,
+    marginBottom: 2,
+  },
+  socialValueGold: {
+    color: Colors.accentReward,
+  },
+  socialLabel: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.medium,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  socialDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: Colors.borderSubtle,
   },
   identityBadgeRow: {
     flexDirection: "row",
