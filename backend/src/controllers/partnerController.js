@@ -142,14 +142,6 @@ const loginPartner = async (req, res, next) => {
     }
 
     // Granular account lifecycle enforcement
-    if (partner.status === "PENDING" || (!partner.isActive && !partner.isVerified)) {
-      return res.status(403).json({
-        message:
-          "Your partner registration is pending administrator review. You will receive access once approved.",
-        status: "PENDING",
-      });
-    }
-
     if (partner.status === "REJECTED") {
       return res.status(403).json({
         message:
@@ -163,6 +155,14 @@ const loginPartner = async (req, res, next) => {
         message:
           "Your partner account has been suspended. Please contact DineQuest support.",
         status: "SUSPENDED",
+      });
+    }
+
+    if (partner.status === "PENDING" || (!partner.isActive && !partner.isVerified)) {
+      return res.status(403).json({
+        message:
+          "Your partner registration is pending administrator review. You will receive access once approved.",
+        status: "PENDING",
       });
     }
 
