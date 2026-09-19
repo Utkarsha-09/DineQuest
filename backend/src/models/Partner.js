@@ -87,6 +87,12 @@ const partnerSchema = new mongoose.Schema(
       required: true,
     },
 
+    status: {
+      type: String,
+      enum: ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"],
+      default: "PENDING",
+    },
+
     isVerified: {
       type: Boolean,
       default: false,
@@ -94,7 +100,7 @@ const partnerSchema = new mongoose.Schema(
 
     isActive: {
       type: Boolean,
-      default: true,
+      default: false,
     },
   },
   {
@@ -120,5 +126,6 @@ partnerSchema.pre("validate", function () {
 partnerSchema.index({ location: "2dsphere" });
 partnerSchema.index({ city: 1, isActive: 1 });
 partnerSchema.index({ isActive: 1 });
+partnerSchema.index({ status: 1 });
 
 module.exports = mongoose.model("Partner", partnerSchema);

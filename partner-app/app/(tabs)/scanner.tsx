@@ -12,130 +12,112 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import {
-  CameraView,
-  useCameraPermissions,
-} from "expo-camera";
-import {
-  Stack,
-  useLocalSearchParams,
-  useRouter,
-} from "expo-router";
-import * as SecureStore from "expo-secure-store";
-import { BASE_URL } from "@/config/api";
+import { CameraView, useCameraPermissions } from "expo-camera";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { usePartnerAuth } from "@/context/PartnerAuthContext";
+import { partnerApi, VerificationResult } from "@/services/partnerApi";
+import { VerificationSuccessModal } from "@/components/VerificationSuccessModal";
+import { Nocturne } from "@/constants/nocturne";
 
 type VerifyMode = "qr" | "pin";
 
-export default function ScannerScreen() {
-  // Get the session ID passed from the Home screen
-  const { sessionId: routeSessionId } =
-    useLocalSearchParams<{
-      sessionId?: string;
-    }>();
-
+export default function PartnerScannerScreen() {
   const router = useRouter();
+  const { token } = usePartnerAuth();
+
+  const { sessionId: routeSessionId } = useLocalSearchParams<{
+    sessionId?: string;
+  }>();
 
   const [permission, requestPermission] = useCameraPermissions();
-  const [scanned, setScanned] = useState(false);
   const [mode, setMode] = useState<VerifyMode>("qr");
-
-  // Automatically fill the session ID received from Home
-  const [sessionId, setSessionId] = useState(routeSessionId || "");
-  const [manualPin, setManualPin] = useState("");
+  const [scanned, setScanned] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // ======================================================
-  // CORE VERIFICATION FUNCTION
-  // ======================================================
+  const [sessionId, setSessionId] = useState(routeSessionId || "");
+  const [manualPin, setManualPin] = useState("");
 
+  const [successModalVisible, setSuccessModalVisible] = useState(false);
+  const [verificationResult, setVerificationResult] =
+    useState<VerificationResult | null>(null);
+
+  const [prevRouteSessionId, setPrevRouteSessionId] = useState(routeSessionId);
+  if (routeSessionId !== prevRouteSessionId) {
+    setPrevRouteSessionId(routeSessionId);
+    setSessionId(routeSessionId || "");
+    setScanned(false);
+  }
+
+  // Core verification routine
   const performVerification = async (targetSessionId: string, codeToVerify: string) => {
-    if (!targetSessionId.trim()) {
+    const cleanSession = targetSessionId.trim();
+    const cleanCode = codeToVerify.trim();
+
+    if (!cleanSession) {
       Alert.alert(
         "Session ID Required",
-        "Please enter or select a valid Quest Session ID."
+        "Please enter or select an active Quest Session ID from the Dashboard."
       );
+      setScanned(false);
       return;
     }
 
-    if (!codeToVerify.trim()) {
+    if (!cleanCode) {
       Alert.alert(
         "Code Required",
-        "Please scan a QR code or enter the 6-digit PIN."
+        "Please scan the customer's dynamic QR code or enter their 6-digit PIN."
       );
+      setScanned(false);
+      return;
+    }
+
+    if (!token) {
+      Alert.alert("Session Error", "Partner session expired. Please sign in again.");
+      router.replace("/(auth)/login");
       return;
     }
 
     try {
       setLoading(true);
 
-      const partnerToken = await SecureStore.getItemAsync("partnerToken");
-      if (!partnerToken) {
-        throw new Error("Partner session expired. Please log in again.");
-      }
+      const result = await partnerApi.verifyQuestVisit(cleanSession, cleanCode, token);
 
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 15000);
-
-      let response: Response;
-      try {
-        response = await fetch(
-          `${BASE_URL}/api/quest-completions/partner/verify`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${partnerToken}`,
-            },
-            body: JSON.stringify({
-              sessionId: targetSessionId.trim(),
-              verificationCode: codeToVerify.trim(),
-            }),
-            signal: controller.signal,
-          }
-        );
-      } finally {
-        clearTimeout(timeoutId);
-      }
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "Quest verification failed");
-      }
-
-      // SUCCESS
-      Alert.alert(
-        "Quest Completed 🎉",
-        `${result.participant?.name || "Participant"} completed ${
-          result.quest?.title || "the quest"
-        }!\n\nXP Awarded: +${result.reward?.totalXPEarned || 0} XP`,
-        [
-          {
-            text: "Back to Explorers",
-            onPress: () => router.replace("/(tabs)"),
-          },
-        ]
-      );
+      setVerificationResult(result);
+      setSuccessModalVisible(true);
     } catch (error: any) {
       console.error("Verification error:", error);
-      const displayMessage =
-        error?.name === "AbortError"
-          ? "Request timed out. Please check your internet connection and try again."
-          : error instanceof Error
-          ? error.message
-          : "Unable to verify the quest.";
 
-      Alert.alert("Verification Failed", displayMessage);
-      setScanned(false);
+      let title = "Verification Failed";
+      let displayMessage =
+        error?.name === "AbortError"
+          ? "Request timed out. Please check your network connection and retry."
+          : error?.message || "Unable to verify the quest visit.";
+
+      if (displayMessage.toLowerCase().includes("expired")) {
+        title = "Code Expired";
+        displayMessage =
+          "The customer's verification code has expired (90-second limit). Please ask them to tap 'Verify Visit' again.";
+      } else if (displayMessage.toLowerCase().includes("already been used")) {
+        title = "Code Already Used";
+        displayMessage =
+          "This verification code has already been claimed. Please ask the customer to generate a new code.";
+      } else if (displayMessage.toLowerCase().includes("already completed")) {
+        title = "Already Completed";
+        displayMessage = "This explorer has already completed this quest.";
+      }
+
+      Alert.alert(title, displayMessage, [
+        {
+          text: "Try Again",
+          onPress: () => setScanned(false),
+        },
+      ]);
     } finally {
       setLoading(false);
     }
   };
 
-  // ======================================================
-  // HANDLE QR SCAN
-  // ======================================================
-
+  // QR Scan handler
   const handleBarcodeScanned = async ({ data }: { data: string }) => {
     if (scanned || loading) return;
     setScanned(true);
@@ -143,41 +125,56 @@ export default function ScannerScreen() {
     let effectiveSessionId = sessionId.trim();
     let codeToVerify = data.trim();
 
-    // Check if QR data contains JSON with sessionId and token/pin
+    // Parse JSON if QR contains structured payload
     try {
       const parsed = JSON.parse(data);
       if (parsed.sessionId) effectiveSessionId = parsed.sessionId;
       if (parsed.token || parsed.pin || parsed.verificationCode || parsed.code) {
-        codeToVerify = parsed.token || parsed.pin || parsed.verificationCode || parsed.code;
+        codeToVerify =
+          parsed.token || parsed.pin || parsed.verificationCode || parsed.code;
       }
     } catch {
-      // Plain string token or PIN
+      // Plain text code
     }
 
     await performVerification(effectiveSessionId, codeToVerify);
   };
 
-  // ======================================================
-  // HANDLE MANUAL PIN SUBMISSION
-  // ======================================================
-
+  // Manual PIN submission handler
   const handleManualPinSubmit = async () => {
     if (loading) return;
-    if (manualPin.trim().length < 4) {
-      Alert.alert("Invalid PIN", "Please enter the complete PIN shown on the explorer's screen.");
+    if (manualPin.trim().length < 6) {
+      Alert.alert(
+        "Incomplete PIN",
+        "Please enter the complete 6-digit PIN shown on the customer's screen."
+      );
       return;
     }
     await performVerification(sessionId, manualPin.trim());
   };
 
-  // ======================================================
-  // CAMERA PERMISSION CHECK (Only if QR mode selected)
-  // ======================================================
+  const handleResetForAnotherScan = () => {
+    setSuccessModalVisible(false);
+    setVerificationResult(null);
+    setScanned(false);
+    setManualPin("");
+    if (!routeSessionId) {
+      setSessionId("");
+    }
+  };
 
+  const handleDismissToDashboard = () => {
+    setSuccessModalVisible(false);
+    setVerificationResult(null);
+    router.replace("/(tabs)");
+  };
+
+  // Camera Permission Guard
   if (mode === "qr" && !permission) {
     return (
       <SafeAreaView style={styles.center}>
-        <Text style={styles.text}>Checking camera permission...</Text>
+        <ActivityIndicator size="small" color={Nocturne.colors.primary} />
+        <Text style={[styles.text, { marginTop: 12 }]}>Checking camera status...</Text>
       </SafeAreaView>
     );
   }
@@ -185,42 +182,30 @@ export default function ScannerScreen() {
   if (mode === "qr" && !permission?.granted) {
     return (
       <SafeAreaView style={styles.center}>
-        <Text style={styles.title}>Camera Permission Required</Text>
-        <Text style={styles.description}>
-          DineQuest Partner needs camera access to scan participant dynamic QR codes.
-        </Text>
-        <TouchableOpacity
-          style={styles.button}
-          onPress={requestPermission}
-        >
-          <Text style={styles.buttonText}>Allow Camera</Text>
-        </TouchableOpacity>
+        <View style={styles.permissionCard}>
+          <Text style={styles.permissionEmoji}>📷</Text>
+          <Text style={styles.permissionTitle}>Camera Access Required</Text>
+          <Text style={styles.permissionDescription}>
+            DineQuest Partner requires camera access to scan customer dynamic QR codes.
+          </Text>
 
-        <TouchableOpacity
-          style={[styles.button, styles.secondaryButton, { marginTop: 12 }]}
-          onPress={() => setMode("pin")}
-        >
-          <Text style={styles.secondaryButtonText}>Use 6-Digit PIN Instead</Text>
-        </TouchableOpacity>
+          <TouchableOpacity style={styles.button} onPress={requestPermission}>
+            <Text style={styles.buttonText}>GRANT CAMERA PERMISSION</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.button, styles.secondaryButton, { marginTop: 12 }]}
+            onPress={() => setMode("pin")}
+          >
+            <Text style={styles.secondaryButtonText}>ENTER 6-DIGIT PIN INSTEAD</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     );
   }
 
-  // ======================================================
-  // MAIN RENDER
-  // ======================================================
-
   return (
     <SafeAreaView style={styles.container}>
-      <Stack.Screen
-        options={{
-          title: "Verify Quest Visit",
-          headerShown: true,
-          headerStyle: { backgroundColor: "#0B0B0A" },
-          headerTintColor: "#F5F1E8",
-        }}
-      />
-
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -231,9 +216,10 @@ export default function ScannerScreen() {
         >
           {/* Header */}
           <View style={styles.header}>
-            <Text style={styles.title}>Partner Verification</Text>
+            <Text style={styles.headerTag}>VISIT VERIFICATION</Text>
+            <Text style={styles.title}>Confirm Quest Visit</Text>
             <Text style={styles.description}>
-              Verify the explorer's visit using their 90-second dynamic QR code or 6-digit PIN.
+              Verify customer check-ins via their 90-second dynamic QR code or 6-digit PIN.
             </Text>
           </View>
 
@@ -263,19 +249,31 @@ export default function ScannerScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Session ID Input */}
+          {/* Active Session ID Input & Target Indicator */}
           <View style={styles.inputContainer}>
-            <Text style={styles.inputLabel}>ACTIVE SESSION ID</Text>
+            <View style={styles.labelRow}>
+              <Text style={styles.inputLabel}>ACTIVE QUEST SESSION ID</Text>
+              {routeSessionId && (
+                <TouchableOpacity onPress={() => router.replace("/(tabs)/scanner")}>
+                  <Text style={styles.clearRouteText}>CLEAR TARGET</Text>
+                </TouchableOpacity>
+              )}
+            </View>
             <TextInput
               style={[styles.input, routeSessionId ? styles.inputLocked : null]}
-              placeholder="e.g. 64f1... or select from Explorers list"
-              placeholderTextColor="#666"
+              placeholder="e.g. 64f1... (or select from Dashboard)"
+              placeholderTextColor={Nocturne.colors.textMuted}
               value={sessionId}
               onChangeText={setSessionId}
               autoCapitalize="none"
               autoCorrect={false}
-              editable={!routeSessionId && !loading}
+              editable={!loading}
             />
+            {routeSessionId && (
+              <Text style={styles.routeHint}>
+                Targeting session selected directly from Dashboard queue.
+              </Text>
+            )}
           </View>
 
           {/* MODE: SCANNER */}
@@ -291,7 +289,7 @@ export default function ScannerScreen() {
                   onBarcodeScanned={scanned ? undefined : handleBarcodeScanned}
                 />
 
-                {/* Scan box */}
+                {/* Reticle */}
                 <View style={styles.scanBox}>
                   <View style={styles.cornerTopLeft} />
                   <View style={styles.cornerTopRight} />
@@ -303,24 +301,26 @@ export default function ScannerScreen() {
               <View style={styles.statusBox}>
                 {loading ? (
                   <View style={styles.loadingRow}>
-                    <ActivityIndicator size="small" color="#CFFF3F" />
-                    <Text style={styles.statusText}>Verifying token atomically...</Text>
+                    <ActivityIndicator size="small" color={Nocturne.colors.primary} />
+                    <Text style={styles.statusText}>
+                      Verifying token atomically on blockchain / ACID ledger...
+                    </Text>
                   </View>
                 ) : scanned ? (
-                  <Text style={styles.statusText}>Processing QR code...</Text>
+                  <View style={styles.scannedBox}>
+                    <Text style={styles.statusText}>Processing QR Code...</Text>
+                    <TouchableOpacity
+                      style={styles.rescanBtn}
+                      onPress={() => setScanned(false)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.rescanBtnText}>SCAN AGAIN</Text>
+                    </TouchableOpacity>
+                  </View>
                 ) : (
                   <Text style={styles.statusText}>
-                    Point camera at customer's dynamic QR code
+                    Point camera at customer&apos;s active quest QR code
                   </Text>
-                )}
-
-                {scanned && !loading && (
-                  <TouchableOpacity
-                    style={[styles.button, { marginTop: 12 }]}
-                    onPress={() => setScanned(false)}
-                  >
-                    <Text style={styles.buttonText}>Scan Again</Text>
-                  </TouchableOpacity>
                 )}
               </View>
             </View>
@@ -329,57 +329,70 @@ export default function ScannerScreen() {
           {/* MODE: PIN ENTRY */}
           {mode === "pin" && (
             <View style={styles.pinSection}>
-              <Text style={styles.inputLabel}>EXPLORER 6-DIGIT PIN</Text>
+              <Text style={styles.pinLabel}>EXPLORER 6-DIGIT PIN</Text>
               <TextInput
                 style={styles.pinInput}
                 placeholder="000000"
-                placeholderTextColor="#444"
+                placeholderTextColor="#44413B"
                 value={manualPin}
-                onChangeText={setManualPin}
+                onChangeText={(val) => {
+                  const digits = val.replace(/[^0-9]/g, "");
+                  setManualPin(digits);
+                }}
                 keyboardType="number-pad"
                 maxLength={6}
                 autoFocus
                 editable={!loading}
               />
               <Text style={styles.pinHint}>
-                Ask the customer to tap "VERIFY VISIT" on their active quest screen to show their 6-digit PIN.
+                Ask the customer to tap &quot;VERIFY VISIT&quot; on their active quest screen to
+                view their dynamic PIN.
               </Text>
 
               <TouchableOpacity
                 style={[
                   styles.button,
-                  (loading || manualPin.length < 6 || !sessionId.trim()) && styles.buttonDisabled,
+                  (loading || manualPin.length < 6 || !sessionId.trim()) &&
+                    styles.buttonDisabled,
                 ]}
                 onPress={handleManualPinSubmit}
                 disabled={loading || manualPin.length < 6 || !sessionId.trim()}
                 activeOpacity={0.8}
               >
                 {loading ? (
-                  <ActivityIndicator size="small" color="#0B0B0A" />
+                  <View style={styles.loadingRow}>
+                    <ActivityIndicator size="small" color={Nocturne.colors.textInverse} />
+                    <Text style={styles.buttonText}>VERIFYING PIN...</Text>
+                  </View>
                 ) : (
-                  <Text style={styles.buttonText}>VERIFY & CLAIM XP</Text>
+                  <Text style={styles.buttonText}>VERIFY & CLAIM REWARD</Text>
                 )}
               </TouchableOpacity>
             </View>
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Celebratory Success Modal */}
+      <VerificationSuccessModal
+        visible={successModalVisible}
+        result={verificationResult}
+        onDismiss={handleDismissToDashboard}
+        onScanAnother={handleResetForAnotherScan}
+      />
     </SafeAreaView>
   );
 }
 
-// ======================================================
-// STYLES
-// ======================================================
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0B0B0A",
+    backgroundColor: Nocturne.colors.bg,
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingVertical: 16,
+    paddingTop: 16,
+    paddingBottom: 40,
     flexGrow: 1,
   },
   center: {
@@ -387,89 +400,108 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
-    backgroundColor: "#0B0B0A",
+    backgroundColor: Nocturne.colors.bg,
   },
   header: {
     marginBottom: 16,
   },
+  headerTag: {
+    ...Nocturne.typography.caption,
+    color: Nocturne.colors.primary,
+    marginBottom: 4,
+  },
   title: {
-    fontSize: 22,
-    fontWeight: "700",
-    color: "#F5F1E8",
-    marginBottom: 6,
+    ...Nocturne.typography.title1,
+    marginBottom: 4,
   },
   description: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: "#B2AEA4",
+    ...Nocturne.typography.body,
+    fontSize: 13,
+    lineHeight: 18,
+    color: Nocturne.colors.textMuted,
   },
   text: {
-    color: "#F5F1E8",
-    fontSize: 15,
+    color: Nocturne.colors.textPrimary,
+    fontSize: 14,
   },
   modeContainer: {
     flexDirection: "row",
-    backgroundColor: "#171715",
-    borderRadius: 12,
+    backgroundColor: Nocturne.colors.surface,
+    borderRadius: Nocturne.radii.md,
     padding: 4,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: "#262622",
+    borderColor: Nocturne.colors.border,
   },
   modeButton: {
     flex: 1,
     paddingVertical: 10,
     alignItems: "center",
-    borderRadius: 8,
+    borderRadius: Nocturne.radii.sm,
   },
   modeButtonActive: {
-    backgroundColor: "#CFFF3F",
+    backgroundColor: Nocturne.colors.primary,
   },
   modeText: {
-    color: "#B2AEA4",
+    color: Nocturne.colors.textMuted,
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   modeTextActive: {
-    color: "#0B0B0A",
-    fontWeight: "700",
+    color: Nocturne.colors.textInverse,
+    fontWeight: "800",
   },
   inputContainer: {
     marginBottom: 16,
   },
-  inputLabel: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#77756F",
-    letterSpacing: 0.8,
+  labelRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 6,
+  },
+  inputLabel: {
+    ...Nocturne.typography.caption,
+    fontSize: 10,
+  },
+  clearRouteText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: Nocturne.colors.primary,
+    letterSpacing: 0.5,
   },
   input: {
     paddingHorizontal: 16,
     height: 48,
-    borderRadius: 10,
-    backgroundColor: "#171715",
-    color: "#F5F1E8",
+    borderRadius: Nocturne.radii.md,
+    backgroundColor: Nocturne.colors.surface,
+    color: Nocturne.colors.textPrimary,
     fontSize: 14,
     borderWidth: 1,
-    borderColor: "#262622",
+    borderColor: Nocturne.colors.border,
   },
   inputLocked: {
-    backgroundColor: "#1E1E1B",
-    borderColor: "#3D3D36",
-    color: "#CFFF3F",
+    borderColor: Nocturne.colors.primary,
+    color: Nocturne.colors.primary,
+  },
+  routeHint: {
+    fontSize: 11,
+    color: Nocturne.colors.success,
+    marginTop: 4,
+    fontWeight: "500",
   },
   scannerSection: {
     flex: 1,
   },
   cameraContainer: {
-    height: 320,
+    height: 310,
     overflow: "hidden",
-    borderRadius: 16,
+    borderRadius: Nocturne.radii.lg,
     position: "relative",
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: "#262622",
+    borderColor: Nocturne.colors.border,
+    backgroundColor: "#000",
   },
   camera: {
     flex: 1,
@@ -485,43 +517,47 @@ const styles = StyleSheet.create({
   },
   cornerTopLeft: {
     position: "absolute",
-    width: 32,
-    height: 32,
+    width: 28,
+    height: 28,
     top: 0,
     left: 0,
     borderTopWidth: 3,
     borderLeftWidth: 3,
-    borderColor: "#CFFF3F",
+    borderColor: Nocturne.colors.primary,
+    borderTopLeftRadius: 6,
   },
   cornerTopRight: {
     position: "absolute",
-    width: 32,
-    height: 32,
+    width: 28,
+    height: 28,
     top: 0,
     right: 0,
     borderTopWidth: 3,
     borderRightWidth: 3,
-    borderColor: "#CFFF3F",
+    borderColor: Nocturne.colors.primary,
+    borderTopRightRadius: 6,
   },
   cornerBottomLeft: {
     position: "absolute",
-    width: 32,
-    height: 32,
+    width: 28,
+    height: 28,
     bottom: 0,
     left: 0,
     borderBottomWidth: 3,
     borderLeftWidth: 3,
-    borderColor: "#CFFF3F",
+    borderColor: Nocturne.colors.primary,
+    borderBottomLeftRadius: 6,
   },
   cornerBottomRight: {
     position: "absolute",
-    width: 32,
-    height: 32,
+    width: 28,
+    height: 28,
     bottom: 0,
     right: 0,
     borderBottomWidth: 3,
     borderRightWidth: 3,
-    borderColor: "#CFFF3F",
+    borderColor: Nocturne.colors.primary,
+    borderBottomRightRadius: 6,
   },
   statusBox: {
     alignItems: "center",
@@ -533,42 +569,65 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   statusText: {
-    color: "#B2AEA4",
-    fontSize: 14,
+    color: Nocturne.colors.textMuted,
+    fontSize: 13,
     textAlign: "center",
+  },
+  scannedBox: {
+    alignItems: "center",
+    gap: 10,
+  },
+  rescanBtn: {
+    backgroundColor: Nocturne.colors.surfaceElevated,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: Nocturne.radii.sm,
+    borderWidth: 1,
+    borderColor: Nocturne.colors.border,
+  },
+  rescanBtnText: {
+    color: Nocturne.colors.primary,
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.5,
   },
   pinSection: {
-    backgroundColor: "#171715",
-    borderRadius: 16,
+    backgroundColor: Nocturne.colors.surface,
+    borderRadius: Nocturne.radii.lg,
     padding: 20,
     borderWidth: 1,
-    borderColor: "#262622",
+    borderColor: Nocturne.colors.border,
+  },
+  pinLabel: {
+    ...Nocturne.typography.caption,
+    textAlign: "center",
+    marginBottom: 10,
   },
   pinInput: {
-    backgroundColor: "#0B0B0A",
+    backgroundColor: Nocturne.colors.bg,
     borderWidth: 1.5,
-    borderColor: "#CFFF3F",
-    borderRadius: 12,
+    borderColor: Nocturne.colors.primary,
+    borderRadius: Nocturne.radii.md,
     height: 64,
     fontSize: 32,
-    fontWeight: "700",
-    color: "#CFFF3F",
+    fontWeight: "800",
+    color: Nocturne.colors.primary,
     textAlign: "center",
-    letterSpacing: 12,
+    letterSpacing: 10,
     fontFamily: Platform.OS === "ios" ? "Courier" : "monospace",
     marginBottom: 12,
   },
   pinHint: {
     fontSize: 12,
-    color: "#77756F",
+    color: Nocturne.colors.textMuted,
     lineHeight: 16,
     marginBottom: 20,
     textAlign: "center",
   },
   button: {
-    height: 48,
-    borderRadius: 10,
-    backgroundColor: "#CFFF3F",
+    height: 50,
+    borderRadius: Nocturne.radii.md,
+    backgroundColor: Nocturne.colors.primary,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -576,18 +635,46 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   buttonText: {
-    color: "#0B0B0A",
-    fontSize: 15,
-    fontWeight: "700",
+    color: Nocturne.colors.textInverse,
+    fontSize: 13,
+    fontWeight: "800",
+    letterSpacing: 0.8,
   },
   secondaryButton: {
-    backgroundColor: "#1E1E1B",
+    backgroundColor: Nocturne.colors.surfaceElevated,
     borderWidth: 1,
-    borderColor: "#3D3D36",
+    borderColor: Nocturne.colors.borderLight,
   },
   secondaryButtonText: {
-    color: "#F5F1E8",
-    fontSize: 14,
-    fontWeight: "600",
+    color: Nocturne.colors.textPrimary,
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.5,
+  },
+  permissionCard: {
+    backgroundColor: Nocturne.colors.surface,
+    borderRadius: Nocturne.radii.xl,
+    padding: 24,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: Nocturne.colors.border,
+    width: "100%",
+  },
+  permissionEmoji: {
+    fontSize: 40,
+    marginBottom: 12,
+  },
+  permissionTitle: {
+    ...Nocturne.typography.title2,
+    marginBottom: 8,
+    textAlign: "center",
+  },
+  permissionDescription: {
+    ...Nocturne.typography.body,
+    fontSize: 13,
+    color: Nocturne.colors.textMuted,
+    textAlign: "center",
+    lineHeight: 18,
+    marginBottom: 20,
   },
 });

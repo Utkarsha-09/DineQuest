@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "partner-app",
+    "name": "DineQuest Partner",
     "slug": "partner-app",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,6 +13,7 @@
     },
 
     "android": {
+      "package": "com.dinequest.partner",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -39,6 +40,12 @@
           "dark": {
             "backgroundColor": "#000000"
           }
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow DineQuest Partner to access your camera to scan explorer quest verification QR codes."
         }
       ],
       "expo-secure-store",

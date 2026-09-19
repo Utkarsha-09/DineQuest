@@ -1,61 +1,74 @@
 import { Tabs } from "expo-router";
 import React from "react";
+import { Platform } from "react-native";
 
 import { HapticTab } from "@/components/haptic-tab";
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Nocturne } from "@/constants/nocturne";
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
-
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor:
-          Colors[colorScheme === "dark" ? "dark" : "light"].tint,
+        tabBarActiveTintColor: Nocturne.colors.primary,
+        tabBarInactiveTintColor: Nocturne.colors.textMuted,
         headerShown: false,
         tabBarButton: HapticTab,
+        tabBarStyle: {
+          backgroundColor: Nocturne.colors.bg,
+          borderTopColor: Nocturne.colors.surfaceElevated,
+          borderTopWidth: 1,
+          height: Platform.OS === "ios" ? 84 : 64,
+          paddingBottom: Platform.OS === "ios" ? 24 : 8,
+          paddingTop: 8,
+        },
+        tabBarLabelStyle: {
+          fontSize: 10,
+          fontWeight: "700",
+          letterSpacing: 0.5,
+        },
       }}
     >
+      {/* 1. DASHBOARD / HOME */}
       <Tabs.Screen
         name="index"
         options={{
-          title: "Home",
+          title: "Dashboard",
           tabBarIcon: ({ color }) => (
-            <IconSymbol
-              size={28}
-              name="house.fill"
-              color={color}
-            />
+            <IconSymbol size={24} name="house.fill" color={color} />
           ),
         }}
       />
 
+      {/* 2. SCANNER / VERIFY */}
       <Tabs.Screen
         name="scanner"
         options={{
-          title: "Scanner",
+          title: "Verify",
           tabBarIcon: ({ color }) => (
-            <IconSymbol
-              size={28}
-              name="qrcode.viewfinder"
-              color={color}
-            />
+            <IconSymbol size={24} name="qrcode.viewfinder" color={color} />
           ),
         }}
       />
 
+      {/* 3. VENUE & QUESTS */}
       <Tabs.Screen
-        name="explore"
+        name="experiences"
         options={{
-          title: "Explore",
+          title: "Venue",
           tabBarIcon: ({ color }) => (
-            <IconSymbol
-              size={28}
-              name="paperplane.fill"
-              color={color}
-            />
+            <IconSymbol size={24} name="storefront.fill" color={color} />
+          ),
+        }}
+      />
+
+      {/* 4. PARTNER PROFILE & LOGOUT */}
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: "Profile",
+          tabBarIcon: ({ color }) => (
+            <IconSymbol size={24} name="person.crop.circle.fill" color={color} />
           ),
         }}
       />

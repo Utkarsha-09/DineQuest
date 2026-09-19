@@ -72,10 +72,14 @@ const registerPartner = async (req, res, next) => {
       latitude: Number(latitude),
       longitude: Number(longitude),
       password: hashedPassword,
+      status: "PENDING",
+      isVerified: false,
+      isActive: false,
     });
 
     res.status(201).json({
-      message: "Partner registered successfully 🤝",
+      message:
+        "Partner registration submitted successfully. Your account is pending administrator review.",
       partner: {
         id: partner._id,
         businessName: partner.businessName,
@@ -84,6 +88,7 @@ const registerPartner = async (req, res, next) => {
         phone: partner.phone,
         category: partner.category,
         city: partner.city,
+        status: partner.status,
         isVerified: partner.isVerified,
         isActive: partner.isActive,
       },
@@ -125,12 +130,6 @@ const loginPartner = async (req, res, next) => {
       });
     }
 
-    if (!partner.isActive) {
-      return res.status(403).json({
-        message: "Partner account is inactive",
-      });
-    }
-
     const passwordMatches = await bcrypt.compare(
       password,
       partner.password
@@ -139,6 +138,38 @@ const loginPartner = async (req, res, next) => {
     if (!passwordMatches) {
       return res.status(401).json({
         message: "Invalid email or password",
+      });
+    }
+
+    // Granular account lifecycle enforcement
+    if (partner.status === "PENDING" || (!partner.isActive && !partner.isVerified)) {
+      return res.status(403).json({
+        message:
+          "Your partner registration is pending administrator review. You will receive access once approved.",
+        status: "PENDING",
+      });
+    }
+
+    if (partner.status === "REJECTED") {
+      return res.status(403).json({
+        message:
+          "Your partner registration application was not approved. Please contact DineQuest support.",
+        status: "REJECTED",
+      });
+    }
+
+    if (partner.status === "SUSPENDED") {
+      return res.status(403).json({
+        message:
+          "Your partner account has been suspended. Please contact DineQuest support.",
+        status: "SUSPENDED",
+      });
+    }
+
+    if (!partner.isActive) {
+      return res.status(403).json({
+        message: "Partner account is inactive",
+        status: "INACTIVE",
       });
     }
 

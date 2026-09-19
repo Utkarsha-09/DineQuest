@@ -1,1173 +1,542 @@
-import {
-  useRouter,
-  useFocusEffect,
-} from 'expo-router';
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
+  RefreshControl,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import axios from "axios";
-import { io, Socket } from "socket.io-client";
-import * as SecureStore from "expo-secure-store";
-import { BASE_URL } from "@/config/api";
+import { useFocusEffect, useRouter } from "expo-router";
+import { usePartnerAuth } from "@/context/PartnerAuthContext";
+import { ActiveParticipant, partnerApi } from "@/services/partnerApi";
+import { partnerSocket } from "@/services/partnerSocket";
+import { ActiveParticipantCard } from "@/components/ActiveParticipantCard";
+import { Nocturne } from "@/constants/nocturne";
 
-// ======================================================
-// NETWORK CONFIGURATION
-// ======================================================
-
-// ======================================================
-// TYPES
-// ======================================================
-
-type Partner = {
-  _id?: string;
-  businessName?: string;
-  ownerName?: string;
-  email?: string;
-  category?: string;
-  city?: string;
-};
-
-type Participant = {
-  sessionId: string;
-
-  participant: {
-    id: string;
-    name: string;
-    email?: string;
-    city?: string;
-    xp?: number;
-    level?: number;
-    adventureScore?: number;
-  } | null;
-
-  quest: {
-    id: string;
-    title: string;
-    description?: string;
-    xpReward?: number;
-    badgeName?: string;
-    difficulty?: string;
-    questType?: string;
-  } | null;
-
-  experience: {
-    id: string;
-    name: string;
-    category?: string;
-    description?: string;
-    address?: string;
-    city?: string;
-  } | null;
-
-  status: string;
-  verificationMethod?: string;
-  startedAt?: string;
-};
-
-// ======================================================
-// APP
-// ======================================================
-
-export default function HomeScreen() {
+export default function PartnerDashboardScreen() {
   const router = useRouter();
-  // ====================================================
-  // LOGIN STATE
-  // ====================================================
+  const { partner, token } = usePartnerAuth();
 
-  const [email, setEmail] = useState("");
+  const [participants, setParticipants] = useState<ActiveParticipant[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [isSocketLive, setIsSocketLive] = useState(partnerSocket.isConnected());
 
-  const [password, setPassword] = useState("");
+  // Fetch active participants from backend
+  const fetchParticipants = useCallback(
+    async (showLoadingIndicator = false) => {
+      if (!token) return;
+      if (showLoadingIndicator) setLoading(true);
 
-  const [loading, setLoading] = useState(false);
-
-  const [partner, setPartner] =
-    useState<Partner | null>(null);
-
-  const [token, setToken] = useState("");
-
-  // ====================================================
-  // PARTICIPANT STATE
-  // ====================================================
-
-  const [participants, setParticipants] =
-    useState<Participant[]>([]);
-
-  const [participantsLoading, setParticipantsLoading] =
-    useState(false);
-
-  const [socketConnected, setSocketConnected] =
-    useState(false);
-
-  // ====================================================
-  // LOGIN
-  // ====================================================
-
-  const handleLogin = async () => {
-    if (!email.trim() || !password.trim()) {
-      Alert.alert(
-        "Missing Information",
-        "Please enter your email and password."
-      );
-
-      return;
-    }
-
-    try {
-      setLoading(true);
-
-      const response = await axios.post(
-        `${BASE_URL}/api/partners/login`,
-        {
-          email: email.trim(),
-          password,
-        }
-      );
-
-      console.log(
-        "Partner login successful"
-      );
-
-      const receivedToken = response.data.token;
-      const receivedPartner =
-        response.data.partner;
-
-      if (!receivedToken || !receivedPartner) {
-        Alert.alert(
-          "Login Error",
-          "Login succeeded but partner information was not returned."
-        );
-
-        return;
+      try {
+        const data = await partnerApi.getActiveParticipants(token);
+        setParticipants(data);
+      } catch (err: any) {
+        console.error("Error fetching active participants:", err?.message);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
-
-await SecureStore.setItemAsync(
-  "partnerToken",
-  receivedToken
-);
-
-setToken(receivedToken);
-setPartner(receivedPartner);
-
-      Alert.alert(
-        "Login Successful 🎉",
-        `Welcome, ${
-          receivedPartner.businessName ||
-          "Partner"
-        }`
-      );
-    } catch (error: any) {
-      console.error(
-        "Partner login error:",
-        error
-      );
-
-      const message =
-        error?.response?.data?.message ||
-        "Unable to connect to DineQuest.";
-
-      Alert.alert(
-        "Login Failed",
-        message
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // ====================================================
-  // GET ACTIVE PARTICIPANTS
-  // ====================================================
-
-  const loadActiveParticipants = async (
-    partnerToken: string
-  ) => {
-    try {
-      setParticipantsLoading(true);
-
-      const response = await axios.get(
-        `${BASE_URL}/api/partners/active-participants`,
-        {
-          headers: {
-            Authorization: `Bearer ${partnerToken}`,
-          },
-        }
-      );
-
-      console.log(
-        "Active participants:",
-        response.data
-      );
-
-      setParticipants(
-        response.data.participants || []
-      );
-    } catch (error: any) {
-      console.error(
-        "Active participants error:",
-        error
-      );
-
-      const message =
-        error?.response?.data?.message ||
-        "Unable to load active participants.";
-
-      Alert.alert(
-        "Participants Error",
-        message
-      );
-    } finally {
-      setParticipantsLoading(false);
-    }
-  };
-
-  // ====================================================
-  // SOCKET.IO
-  // ====================================================
-
-  useEffect(() => {
-    if (!token || !partner) {
-      return;
-    }
-
-    let socket: Socket | null = null;
-
-    try {
-      socket = io(BASE_URL, {
-        transports: ["websocket"],
-      });
-
-      socket.on("connect", () => {
-        console.log(
-          "Partner Socket connected:",
-          socket?.id
-        );
-
-        setSocketConnected(true);
-
-        // Join private partner room
-        socket?.emit(
-          "partner:join",
-          token
-        );
-
-        // Re-synchronize active participants from backend on connect/reconnect
-        loadActiveParticipants(token);
-      });
-
-      socket.on(
-        "partner:joined",
-        (data) => {
-          console.log(
-            "Partner socket room joined:",
-            data
-          );
-        }
-      );
-
-      socket.on(
-        "partner:error",
-        (data) => {
-          console.error(
-            "Partner socket error:",
-            data
-          );
-
-          Alert.alert(
-            "Live Connection Error",
-            data?.message ||
-              "Unable to connect to live updates."
-          );
-        }
-      );
-
-      // =================================================
-      // NEW QUEST STARTED
-      // =================================================
-
-      socket.on(
-        "quest:started",
-        (data) => {
-          console.log(
-            "NEW QUEST STARTED:",
-            data
-          );
-
-          const newParticipant =
-            data?.session;
-
-          if (!newParticipant) {
-            return;
-          }
-
-          setParticipants(
-            (currentParticipants) => {
-              // Prevent duplicate sessions
-              const alreadyExists =
-                currentParticipants.some(
-                  (item) =>
-                    item.sessionId ===
-                    newParticipant.sessionId
-                );
-
-              if (alreadyExists) {
-                return currentParticipants;
-              }
-
-              return [
-                newParticipant,
-                ...currentParticipants,
-              ];
-            }
-          );
-        }
-      );
-
-      socket.on("disconnect", () => {
-        console.log(
-          "Partner Socket disconnected"
-        );
-
-        setSocketConnected(false);
-      });
-
-      socket.on(
-        "connect_error",
-        (error) => {
-          console.error(
-            "Socket connection error:",
-            error.message
-          );
-
-          setSocketConnected(false);
-        }
-      );
-    } catch (error) {
-      console.error(
-        "Socket setup error:",
-        error
-      );
-    }
-
-    return () => {
-      if (socket) {
-        socket.disconnect();
-      }
-
-      setSocketConnected(false);
-    };
-  }, [token, partner]);
-
-  // ====================================================
-  // LOAD PARTICIPANTS AFTER LOGIN
-  // ====================================================
+    },
+    [token]
+  );
 
   useFocusEffect(
-  React.useCallback(() => {
-    if (!token || !partner) {
-      return;
-    }
+    useCallback(() => {
+      fetchParticipants(false);
+    }, [fetchParticipants])
+  );
 
-    loadActiveParticipants(token);
-  }, [token, partner])
-);
+  // Wire up WebSocket listeners
+  useEffect(() => {
+    const unsubStatus = partnerSocket.onConnectionStatus((connected) => {
+      setIsSocketLive(connected);
+      if (connected) {
+        fetchParticipants(false);
+      }
+    });
 
-  // ====================================================
-  // LOGGED-IN PARTNER DASHBOARD
-  // ====================================================
+    const unsubStarted = partnerSocket.onQuestStarted((newSession) => {
+      setParticipants((prev) => {
+        const exists = prev.some((p) => p.sessionId === newSession.sessionId);
+        if (exists) return prev;
+        return [newSession, ...prev];
+      });
+    });
 
-  if (partner) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <ScrollView
-          contentContainerStyle={
-            styles.dashboard
-          }
-        >
-          <Text style={styles.logo}>
-            DINEQUEST
-          </Text>
+    const unsubCompleted = partnerSocket.onQuestCompleted(({ sessionId }) => {
+      setParticipants((prev) => prev.filter((p) => p.sessionId !== sessionId));
+    });
 
-          <Text style={styles.subtitle}>
-            PARTNER PORTAL
-          </Text>
+    return () => {
+      unsubStatus();
+      unsubStarted();
+      unsubCompleted();
+    };
+  }, [fetchParticipants]);
 
-          {/* PARTNER INFO */}
+  const handleRefresh = () => {
+    setRefreshing(true);
+    fetchParticipants(false);
+  };
 
-          <View style={styles.card}>
-            <Text style={styles.welcome}>
-              Welcome 👋
-            </Text>
+  const handleVerifySession = (sessionId: string) => {
+    router.push({
+      pathname: "/(tabs)/scanner",
+      params: { sessionId },
+    });
+  };
 
-            <Text style={styles.businessName}>
-              {partner.businessName ||
-                "DineQuest Partner"}
-            </Text>
-
-            <View style={styles.divider} />
-
-            <Text style={styles.info}>
-              Owner:{" "}
-              {partner.ownerName || "—"}
-            </Text>
-
-            <Text style={styles.info}>
-              Email:{" "}
-              {partner.email || "—"}
-            </Text>
-
-            <Text style={styles.info}>
-              Category:{" "}
-              {partner.category || "—"}
-            </Text>
-
-            <Text style={styles.info}>
-              City:{" "}
-              {partner.city || "—"}
-            </Text>
-
-            <View
-              style={
-                styles.statusContainer
-              }
-            >
-              <Text style={styles.status}>
-                ● PARTNER AUTHENTICATED
-              </Text>
-            </View>
-          </View>
-
-          {/* LIVE STATUS */}
-
-          <View style={styles.liveCard}>
-            <View
-              style={
-                styles.liveHeader
-              }
-            >
-              <Text style={styles.liveTitle}>
-                LIVE PARTICIPANTS
-              </Text>
-
-              <View
-                style={[
-                  styles.connectionBadge,
-                  socketConnected
-                    ? styles.connected
-                    : styles.disconnected,
-                ]}
-              >
-                <Text
-                  style={
-                    styles.connectionText
-                  }
-                >
-                  {socketConnected
-                    ? "LIVE"
-                    : "OFFLINE"}
-                </Text>
-              </View>
-            </View>
-
-            <Text style={styles.liveNumber}>
-              {participants.length}
-            </Text>
-
-            <Text
-              style={styles.liveSubtitle}
-            >
-              {socketConnected
-                ? "Real-time updates enabled ⚡"
-                : "Connecting to live updates..."}
-            </Text>
-          </View>
-
-          {/* PARTICIPANTS */}
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>
-              Active Explorers
-            </Text>
-
-            {participantsLoading ? (
-              <View
-                style={
-                  styles.loadingContainer
-                }
-              >
-                <ActivityIndicator
-                  size="large"
-                  color="#7C3AED"
-                />
-
-                <Text
-                  style={
-                    styles.loadingText
-                  }
-                >
-                  Loading participants...
-                </Text>
-              </View>
-            ) : participants.length ===
-              0 ? (
-              <View
-                style={styles.emptyCard}
-              >
-                <Text
-                  style={styles.emptyIcon}
-                >
-                  👥
-                </Text>
-
-                <Text
-                  style={styles.emptyTitle}
-                >
-                  No Active Explorers
-                </Text>
-
-                <Text
-                  style={styles.emptyText}
-                >
-                  When someone starts one of
-                  your quests, they will appear
-                  here automatically.
-                </Text>
-              </View>
-            ) : (
-              participants.map(
-                (item) => (
-                  <View
-                    key={item.sessionId}
-                    style={
-                      styles.participantCard
-                    }
-                  >
-                    <View
-                      style={
-                        styles.participantTop
-                      }
-                    >
-                      <View
-                        style={
-                          styles.avatar
-                        }
-                      >
-                        <Text
-                          style={
-                            styles.avatarText
-                          }
-                        >
-                          {item.participant?.name
-                            ?.charAt(0)
-                            .toUpperCase() ||
-                            "?"}
-                        </Text>
-                      </View>
-
-                      <View
-                        style={
-                          styles.participantInfo
-                        }
-                      >
-                        <Text
-                          style={
-                            styles.participantName
-                          }
-                        >
-                          {item.participant
-                            ?.name ||
-                            "Explorer"}
-                        </Text>
-
-                        <Text
-                          style={
-                            styles.participantCity
-                          }
-                        >
-                          {item.participant
-                            ?.city ||
-                            "Unknown city"}
-                        </Text>
-                      </View>
-
-                      <View
-                        style={
-                          styles.activeBadge
-                        }
-                      >
-                        <Text
-                          style={
-                            styles.activeBadgeText
-                          }
-                        >
-                          ACTIVE
-                        </Text>
-                      </View>
-                    </View>
-
-                    <View
-                      style={styles.divider}
-                    />
-
-                    <Text
-                      style={
-                        styles.questLabel
-                      }
-                    >
-                      CURRENT QUEST
-                    </Text>
-
-                    <Text
-                      style={
-                        styles.questTitle
-                      }
-                    >
-                      {item.quest?.title ||
-                        "Quest"}
-                    </Text>
-
-                    <Text
-                      style={
-                        styles.experienceText
-                      }
-                    >
-                      📍{" "}
-                      {item.experience
-                        ?.name ||
-                        "Experience"}
-                    </Text>
-
-                    <View
-                      style={
-                        styles.questMeta
-                      }
-                    >
-                      <Text
-                        style={
-                          styles.metaText
-                        }
-                      >
-                        XP:{" "}
-                        {item.quest
-                          ?.xpReward ||
-                          0}
-                      </Text>
-
-                      <Text
-                        style={
-                          styles.metaText
-                        }
-                      >
-                        Method:{" "}
-                        {item.verificationMethod ||
-                          "QR"}
-                      </Text>
-                    </View>
-
-                    <TouchableOpacity
-                      style={
-                        styles.verifyButton
-                      }
-                      activeOpacity={0.8}
-onPress={() => {
-  router.push({
-    pathname: "/(tabs)/scanner",
-    params: {
-      sessionId: item.sessionId,
-    },
-  });
-}}
-                    >
-                      <Text
-                        style={
-                          styles.verifyButtonText
-                        }
-                      >
-                        VERIFY PARTICIPANT
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )
-              )
-            )}
-          </View>
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
-
-  // ====================================================
-  // LOGIN SCREEN
-  // ====================================================
+  const businessName = partner?.businessName || "DineQuest Venue";
+  const venueCity = partner?.city || "";
+  const venueCategory = partner?.category || "Dining Venue";
 
   return (
     <SafeAreaView style={styles.container}>
-      <KeyboardAvoidingView
-        style={styles.keyboard}
-        behavior={
-          Platform.OS === "ios"
-            ? "padding"
-            : undefined
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={Nocturne.colors.primary}
+            colors={[Nocturne.colors.primary]}
+          />
         }
       >
-        <View
-          style={styles.loginContainer}
-        >
-          <Text style={styles.logo}>
-            DINEQUEST
-          </Text>
-
-          <Text style={styles.subtitle}>
-            PARTNER PORTAL
-          </Text>
-
-          <View style={styles.card}>
-            <Text style={styles.title}>
-              Partner Login
+        {/* SECTION 1: VENUE HEADER & LIVE BADGE */}
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <Text style={styles.kicker}>COMMAND CENTER</Text>
+            <Text style={styles.businessTitle} numberOfLines={1}>
+              {businessName}
             </Text>
-
-            <Text style={styles.label}>
-              EMAIL
+            <Text style={styles.venueMeta}>
+              {venueCategory} {venueCity ? `• ${venueCity}` : ""}
             </Text>
+          </View>
 
-            <TextInput
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-              placeholder="Enter your email"
-              placeholderTextColor="#777"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="email-address"
-              editable={!loading}
-            />
-
-            <Text style={styles.label}>
-              PASSWORD
-            </Text>
-
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={
-                setPassword
-              }
-              placeholder="Enter your password"
-              placeholderTextColor="#777"
-              secureTextEntry
-              editable={!loading}
-            />
-
-            <TouchableOpacity
+          {/* LIVE NOW Status Pill */}
+          <View
+            style={[
+              styles.liveBadge,
+              isSocketLive ? styles.badgeLive : styles.badgeOffline,
+            ]}
+          >
+            <View
               style={[
-                styles.button,
-                loading &&
-                  styles.buttonDisabled,
+                styles.liveDot,
+                isSocketLive ? styles.dotLive : styles.dotOffline,
               ]}
-              onPress={handleLogin}
-              disabled={loading}
+            />
+            <Text
+              style={[
+                styles.liveText,
+                isSocketLive ? styles.textLive : styles.textOffline,
+              ]}
+            >
+              {isSocketLive ? "LIVE NOW" : "OFFLINE"}
+            </Text>
+          </View>
+        </View>
+
+        {/* SECTION 2: COMMAND METRIC BANNER */}
+        <View style={styles.commandBanner}>
+          <View style={styles.metricHeader}>
+            <Text style={styles.metricLabel}>ACTIVE EXPLORERS IN VENUE</Text>
+            <TouchableOpacity
+              onPress={() => router.push("/(tabs)/scanner")}
+              style={styles.openScannerBtn}
               activeOpacity={0.8}
             >
-              {loading ? (
-                <ActivityIndicator
-                  size="small"
-                  color="#FFFFFF"
-                />
-              ) : (
-                <Text
-                  style={
-                    styles.buttonText
-                  }
-                >
-                  LOGIN
-                </Text>
-              )}
+              <Text style={styles.openScannerText}>VERIFY CODE</Text>
             </TouchableOpacity>
           </View>
 
-          <Text style={styles.footer}>
-            DineQuest Partner
-          </Text>
+          <View style={styles.metricRow}>
+            <Text style={styles.metricCount}>{participants.length}</Text>
+            <View style={styles.metricDetails}>
+              <Text style={styles.metricHeadline}>
+                {participants.length === 1
+                  ? "1 customer currently on quest"
+                  : `${participants.length} customers currently on quest`}
+              </Text>
+              <Text style={styles.metricSubhead}>
+                {isSocketLive
+                  ? "Real-time updates active via WebSocket"
+                  : "Pull down to reconcile participant list"}
+              </Text>
+            </View>
+          </View>
+
+          {/* Quick Operational Command Strip */}
+          <View style={styles.commandStrip}>
+            <View style={styles.commandStat}>
+              <Text style={styles.commandStatNum}>{participants.length}</Text>
+              <Text style={styles.commandStatLabel}>LIVE VISITS</Text>
+            </View>
+            <View style={styles.commandDivider} />
+            <View style={styles.commandStat}>
+              <Text style={[styles.commandStatNum, { color: Nocturne.colors.success }]}>
+                {isSocketLive ? "SYNCED" : "RETRY"}
+              </Text>
+              <Text style={styles.commandStatLabel}>FEED STATUS</Text>
+            </View>
+            <View style={styles.commandDivider} />
+            <View style={styles.commandStat}>
+              <Text style={styles.commandStatNum}>90s</Text>
+              <Text style={styles.commandStatLabel}>CODE TTL</Text>
+            </View>
+          </View>
         </View>
-      </KeyboardAvoidingView>
+
+        {/* SECTION 3: QUICK OPERATIONAL ACTIONS */}
+        <View style={styles.quickActionsContainer}>
+          <TouchableOpacity
+            style={styles.quickActionTile}
+            onPress={() => router.push("/(tabs)/scanner")}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.quickActionIcon}>📷</Text>
+            <Text style={styles.quickActionTitle}>Scan QR Code</Text>
+            <Text style={styles.quickActionSub}>Dynamic 90s customer pass</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.quickActionTile}
+            onPress={() => router.push("/(tabs)/experiences")}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.quickActionIcon}>🏪</Text>
+            <Text style={styles.quickActionTitle}>Venue Quests</Text>
+            <Text style={styles.quickActionSub}>View active catalogue</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* SECTION 4: ACTIVE EXPLORERS QUEUE */}
+        <View style={styles.queueSection}>
+          <View style={styles.queueHeader}>
+            <Text style={styles.queueTitle}>Active Explorers</Text>
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>{participants.length} Active</Text>
+            </View>
+          </View>
+
+          {loading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={Nocturne.colors.primary} />
+              <Text style={styles.loadingText}>Syncing live venue feed...</Text>
+            </View>
+          ) : participants.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconCircle}>
+                <Text style={styles.emptyIcon}>🧭</Text>
+              </View>
+              <Text style={styles.emptyTitle}>No Active Explorers Right Now</Text>
+              <Text style={styles.emptyText}>
+                When customers begin a quest at your venue, their live session card will
+                appear here automatically.
+              </Text>
+              <TouchableOpacity
+                style={styles.emptyActionBtn}
+                onPress={() => router.push("/(tabs)/scanner")}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.emptyActionText}>MANUAL CODE VERIFICATION</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            participants.map((item) => (
+              <ActiveParticipantCard
+                key={item.sessionId}
+                participant={item}
+                onVerify={handleVerifySession}
+              />
+            ))
+          )}
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
-// ======================================================
-// STYLES
-// ======================================================
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0B0B0F",
+    backgroundColor: Nocturne.colors.bg,
   },
-
-  keyboard: {
-    flex: 1,
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 40,
   },
-
-  loginContainer: {
-    flex: 1,
-    justifyContent: "center",
-    paddingHorizontal: 24,
-  },
-
-  dashboard: {
-    paddingHorizontal: 24,
-    paddingTop: 40,
-    paddingBottom: 50,
-  },
-
-  logo: {
-    fontSize: 32,
-    fontWeight: "900",
-    letterSpacing: 4,
-    color: "#FFFFFF",
-    textAlign: "center",
-  },
-
-  subtitle: {
-    marginTop: 8,
-    fontSize: 13,
-    fontWeight: "700",
-    letterSpacing: 3,
-    color: "#A0A0AA",
-    textAlign: "center",
-  },
-
-  card: {
-    marginTop: 35,
-    backgroundColor: "#17171D",
-    borderRadius: 20,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: "#2A2A33",
-  },
-
-  title: {
-    fontSize: 26,
-    fontWeight: "800",
-    color: "#FFFFFF",
-    marginBottom: 28,
-  },
-
-  welcome: {
-    color: "#A0A0AA",
-    fontSize: 14,
-    fontWeight: "700",
-    marginBottom: 8,
-  },
-
-  businessName: {
-    color: "#FFFFFF",
-    fontSize: 27,
-    fontWeight: "900",
-  },
-
-  divider: {
-    height: 1,
-    backgroundColor: "#2A2A33",
-    marginVertical: 18,
-  },
-
-  info: {
-    color: "#C5C5CE",
-    fontSize: 15,
-    marginBottom: 10,
-  },
-
-  label: {
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 1.5,
-    color: "#A0A0AA",
-    marginBottom: 8,
-    marginTop: 14,
-  },
-
-  input: {
-    height: 52,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#33333D",
-    backgroundColor: "#101015",
-    paddingHorizontal: 16,
-    color: "#FFFFFF",
-    fontSize: 15,
-  },
-
-  button: {
-    height: 54,
-    borderRadius: 12,
-    backgroundColor: "#7C3AED",
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 28,
-  },
-
-  buttonDisabled: {
-    opacity: 0.6,
-  },
-
-  buttonText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    fontWeight: "800",
-    letterSpacing: 1,
-  },
-
-  statusContainer: {
-    marginTop: 18,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    backgroundColor: "#102417",
-  },
-
-  status: {
-    color: "#5EE68A",
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 1,
-  },
-
-  liveCard: {
-    marginTop: 18,
-    backgroundColor: "#17171D",
-    borderRadius: 20,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: "#2A2A33",
-  },
-
-  liveHeader: {
+  header: {
     flexDirection: "row",
-    alignItems: "center",
     justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 20,
   },
-
-  liveTitle: {
-    color: "#A0A0AA",
-    fontSize: 12,
+  headerLeft: {
+    flex: 1,
+    marginRight: 12,
+  },
+  kicker: {
+    fontSize: 10,
     fontWeight: "800",
     letterSpacing: 2,
+    color: Nocturne.colors.primary,
+    marginBottom: 4,
   },
-
-  liveNumber: {
-    color: "#FFFFFF",
-    fontSize: 52,
-    fontWeight: "900",
-    marginTop: 8,
-    textAlign: "center",
+  businessTitle: {
+    fontSize: 24,
+    fontWeight: "800",
+    letterSpacing: 0.3,
+    color: Nocturne.colors.textPrimary,
   },
-
-  liveSubtitle: {
-    color: "#777783",
+  venueMeta: {
     fontSize: 13,
-    marginTop: 4,
-    textAlign: "center",
+    color: Nocturne.colors.textMuted,
+    marginTop: 2,
   },
-
-  connectionBadge: {
-    paddingVertical: 6,
+  liveBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 5,
     paddingHorizontal: 10,
-    borderRadius: 8,
+    borderRadius: Nocturne.radii.sm,
+    borderWidth: 1,
+    gap: 6,
   },
-
-  connected: {
-    backgroundColor: "#102417",
+  badgeLive: {
+    backgroundColor: Nocturne.colors.successBg,
+    borderColor: Nocturne.colors.successBorder,
   },
-
-  disconnected: {
-    backgroundColor: "#2A1717",
+  badgeOffline: {
+    backgroundColor: Nocturne.colors.errorBg,
+    borderColor: Nocturne.colors.errorBorder,
   },
-
-  connectionText: {
+  liveDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  dotLive: {
+    backgroundColor: Nocturne.colors.success,
+  },
+  dotOffline: {
+    backgroundColor: Nocturne.colors.error,
+  },
+  liveText: {
     fontSize: 10,
-    fontWeight: "900",
-    color: "#FFFFFF",
+    fontWeight: "800",
+    letterSpacing: 0.8,
   },
-
-  section: {
-    marginTop: 28,
+  textLive: {
+    color: Nocturne.colors.success,
   },
-
-  sectionTitle: {
-    color: "#FFFFFF",
-    fontSize: 22,
-    fontWeight: "900",
+  textOffline: {
+    color: Nocturne.colors.error,
+  },
+  commandBanner: {
+    backgroundColor: Nocturne.colors.surface,
+    borderRadius: Nocturne.radii.lg,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: Nocturne.colors.border,
+    marginBottom: 16,
+  },
+  metricHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 14,
   },
-
+  metricLabel: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.5,
+    color: Nocturne.colors.textMuted,
+  },
+  openScannerBtn: {
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: Nocturne.radii.xs,
+    backgroundColor: Nocturne.colors.surfaceElevated,
+    borderWidth: 1,
+    borderColor: Nocturne.colors.border,
+  },
+  openScannerText: {
+    color: Nocturne.colors.primary,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.5,
+  },
+  metricRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  metricCount: {
+    fontSize: 52,
+    fontWeight: "900",
+    color: Nocturne.colors.primary,
+    marginRight: 16,
+    minWidth: 64,
+  },
+  metricDetails: {
+    flex: 1,
+  },
+  metricHeadline: {
+    color: Nocturne.colors.textPrimary,
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  metricSubhead: {
+    color: Nocturne.colors.textMuted,
+    fontSize: 12,
+    marginTop: 4,
+  },
+  commandStrip: {
+    flexDirection: "row",
+    marginTop: 18,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: Nocturne.colors.border,
+    alignItems: "center",
+  },
+  commandStat: {
+    flex: 1,
+    alignItems: "center",
+  },
+  commandStatNum: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: Nocturne.colors.textPrimary,
+  },
+  commandStatLabel: {
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1,
+    color: Nocturne.colors.textMuted,
+    marginTop: 2,
+  },
+  commandDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: Nocturne.colors.border,
+  },
+  quickActionsContainer: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 20,
+  },
+  quickActionTile: {
+    flex: 1,
+    backgroundColor: Nocturne.colors.surface,
+    padding: 16,
+    borderRadius: Nocturne.radii.md,
+    borderWidth: 1,
+    borderColor: Nocturne.colors.border,
+  },
+  quickActionIcon: {
+    fontSize: 22,
+    marginBottom: 8,
+  },
+  quickActionTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: Nocturne.colors.textPrimary,
+  },
+  quickActionSub: {
+    fontSize: 11,
+    color: Nocturne.colors.textMuted,
+    marginTop: 2,
+  },
+  queueSection: {
+    flex: 1,
+  },
+  queueHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 14,
+  },
+  queueTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: Nocturne.colors.textPrimary,
+  },
+  countBadge: {
+    backgroundColor: Nocturne.colors.surfaceElevated,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Nocturne.radii.xs,
+    borderWidth: 1,
+    borderColor: Nocturne.colors.border,
+  },
+  countBadgeText: {
+    color: Nocturne.colors.highlight,
+    fontSize: 11,
+    fontWeight: "700",
+  },
   loadingContainer: {
     paddingVertical: 40,
     alignItems: "center",
   },
-
   loadingText: {
-    color: "#888894",
-    marginTop: 12,
-    fontSize: 14,
+    color: Nocturne.colors.textMuted,
+    fontSize: 13,
+    marginTop: 10,
   },
-
   emptyCard: {
-    backgroundColor: "#17171D",
-    borderRadius: 18,
-    padding: 30,
+    backgroundColor: Nocturne.colors.surface,
+    borderRadius: Nocturne.radii.lg,
+    padding: 28,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#2A2A33",
+    borderColor: Nocturne.colors.border,
   },
-
-  emptyIcon: {
-    fontSize: 40,
-  },
-
-  emptyTitle: {
-    color: "#FFFFFF",
-    fontSize: 18,
-    fontWeight: "800",
-    marginTop: 14,
-  },
-
-  emptyText: {
-    color: "#777783",
-    fontSize: 13,
-    textAlign: "center",
-    lineHeight: 20,
-    marginTop: 8,
-  },
-
-  participantCard: {
-    backgroundColor: "#17171D",
-    borderRadius: 18,
-    padding: 20,
+  emptyIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: Nocturne.colors.surfaceElevated,
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 14,
-    borderWidth: 1,
-    borderColor: "#2A2A33",
   },
-
-  participantTop: {
-    flexDirection: "row",
-    alignItems: "center",
+  emptyIcon: {
+    fontSize: 24,
   },
-
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: "#7C3AED",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-
-  avatarText: {
-    color: "#FFFFFF",
-    fontSize: 20,
-    fontWeight: "900",
-  },
-
-  participantInfo: {
-    flex: 1,
-    marginLeft: 14,
-  },
-
-  participantName: {
-    color: "#FFFFFF",
-    fontSize: 17,
+  emptyTitle: {
+    fontSize: 16,
     fontWeight: "800",
+    color: Nocturne.colors.textPrimary,
+    marginBottom: 6,
+    textAlign: "center",
   },
-
-  participantCity: {
-    color: "#888894",
-    fontSize: 12,
-    marginTop: 4,
-  },
-
-  activeBadge: {
-    backgroundColor: "#102417",
-    paddingVertical: 6,
-    paddingHorizontal: 9,
-    borderRadius: 7,
-  },
-
-  activeBadgeText: {
-    color: "#5EE68A",
-    fontSize: 9,
-    fontWeight: "900",
-  },
-
-  questLabel: {
-    color: "#777783",
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 1.5,
-  },
-
-  questTitle: {
-    color: "#FFFFFF",
-    fontSize: 19,
-    fontWeight: "800",
-    marginTop: 6,
-  },
-
-  experienceText: {
-    color: "#A0A0AA",
+  emptyText: {
     fontSize: 13,
-    marginTop: 8,
+    color: Nocturne.colors.textMuted,
+    textAlign: "center",
+    lineHeight: 18,
+    marginBottom: 20,
+    paddingHorizontal: 8,
   },
-
-  questMeta: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 16,
+  emptyActionBtn: {
+    backgroundColor: Nocturne.colors.surfaceElevated,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: Nocturne.radii.sm,
+    borderWidth: 1,
+    borderColor: Nocturne.colors.borderLight,
   },
-
-  metaText: {
-    color: "#A0A0AA",
-    fontSize: 12,
-  },
-
-  verifyButton: {
-    height: 48,
-    borderRadius: 11,
-    backgroundColor: "#7C3AED",
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 18,
-  },
-
-  verifyButtonText: {
-    color: "#FFFFFF",
-    fontSize: 12,
-    fontWeight: "900",
+  emptyActionText: {
+    color: Nocturne.colors.primary,
+    fontSize: 11,
+    fontWeight: "800",
     letterSpacing: 0.8,
-  },
-
-  nextText: {
-    marginTop: 24,
-    textAlign: "center",
-    color: "#888894",
-    fontSize: 14,
-    lineHeight: 22,
-  },
-
-  footer: {
-    marginTop: 28,
-    color: "#666672",
-    textAlign: "center",
-    fontSize: 12,
   },
 });

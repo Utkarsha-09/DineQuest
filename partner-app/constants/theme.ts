@@ -18,12 +18,12 @@ export const Colors = {
     tabIconSelected: tintColorLight,
   },
   dark: {
-    text: '#ECEDEE',
-    background: '#151718',
-    tint: tintColorDark,
-    icon: '#9BA1A6',
-    tabIconDefault: '#9BA1A6',
-    tabIconSelected: tintColorDark,
+    text: '#F5F1E8',
+    background: '#0D0D0C',
+    tint: '#F6B94A',
+    icon: '#B8B3A8',
+    tabIconDefault: '#77736A',
+    tabIconSelected: '#F6B94A',
   },
 };
 
