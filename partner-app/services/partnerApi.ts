@@ -181,4 +181,196 @@ export const partnerApi = {
     });
     return res.data.quests || [];
   },
+
+  // ----------------------------------------------------
+  // BOOKABLE EXPERIENCES & GROUP VERIFICATION
+  // ----------------------------------------------------
+
+  // Get list of bookings for authenticated partner
+  getBookings: async (
+    token: string,
+    filters?: {
+      date?: string;
+      status?: string;
+      activityId?: string;
+      page?: number;
+      limit?: number;
+    }
+  ): Promise<{
+    bookings: PartnerBooking[];
+    pagination: {
+      page: number;
+      limit: number;
+      totalCount: number;
+      totalPages: number;
+    };
+  }> => {
+    const res = await axios.get(`${BASE_URL}/api/partner/bookings`, {
+      headers: { Authorization: `Bearer ${token}` },
+      params: filters,
+    });
+    return {
+      bookings: res.data.bookings || [],
+      pagination: res.data.pagination || {
+        page: 1,
+        limit: 20,
+        totalCount: 0,
+        totalPages: 0,
+      },
+    };
+  },
+
+  // Get single booking details and participant roster
+  getBookingById: async (
+    bookingId: string,
+    token: string
+  ): Promise<PartnerBookingDetailResponse> => {
+    const res = await axios.get(`${BASE_URL}/api/partner/bookings/${bookingId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return res.data;
+  },
+
+  // Verify participant pass via QR secret or Fallback Code
+  verifyParticipantPass: async (
+    payload: { qrSecret?: string; code?: string },
+    token: string
+  ): Promise<PartnerParticipantVerificationResponse> => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+
+    try {
+      const response = await fetch(
+        `${BASE_URL}/api/partner/bookings/verify-participant`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        }
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Pass verification failed");
+      }
+
+      return data;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  },
 };
+
+export interface PartnerBooking {
+  _id: string;
+  bookingReference: string;
+  user: {
+    _id: string;
+    name: string;
+    email?: string;
+    phone?: string;
+    city?: string;
+  };
+  activity: {
+    _id: string;
+    title: string;
+    category: string;
+    imageUrl?: string;
+    slotDurationMinutes?: number;
+    pricing?: {
+      basePrice: number;
+      pricingType: string;
+      currency: string;
+    };
+    minMembers?: number;
+    maxMembers?: number;
+  };
+  experience: {
+    _id: string;
+    name: string;
+    address?: string;
+    city?: string;
+    latitude?: number;
+    longitude?: number;
+  };
+  partner: string;
+  bookingDate: string;
+  startTime: string;
+  endTime: string;
+  startDateTime: string;
+  endDateTime: string;
+  numberOfMembers: number;
+  totalPrice: number;
+  paymentStatus: string;
+  status:
+    | "CONFIRMED"
+    | "PARTIAL_CHECKIN"
+    | "COMPLETED"
+    | "CANCELLED"
+    | "NO_SHOW";
+  verifiedCount: number;
+  firstVerifiedAt?: string | null;
+  completedAt?: string | null;
+  notes?: string;
+  createdAt?: string;
+}
+
+export interface PartnerBookingParticipant {
+  _id: string;
+  booking: string;
+  activity: string;
+  partner: string;
+  participantNumber: number;
+  displayName: string;
+  registeredUser?: {
+    _id: string;
+    name: string;
+    city?: string;
+    xp?: number;
+    level?: number;
+  } | null;
+  status: "PENDING" | "VERIFIED" | "CANCELLED" | "EXPIRED";
+  verifiedAt?: string | null;
+  verificationMethod?: "QR_SCAN" | "PIN_ENTRY" | "STAFF_MANUAL" | null;
+  xpAwarded: boolean;
+  expiresAt: string;
+}
+
+export interface PartnerBookingDetailResponse {
+  success: boolean;
+  booking: PartnerBooking;
+  participants: PartnerBookingParticipant[];
+}
+
+export interface PartnerParticipantVerificationResponse {
+  success: boolean;
+  message: string;
+  booking: {
+    id: string;
+    bookingReference: string;
+    status: "CONFIRMED" | "PARTIAL_CHECKIN" | "COMPLETED";
+    numberOfMembers: number;
+    verifiedCount: number;
+    firstVerifiedAt?: string;
+    completedAt?: string | null;
+  };
+  participant: {
+    participantNumber: number;
+    displayName: string;
+    status: "VERIFIED";
+    verificationMethod: "QR_SCAN" | "PIN_ENTRY";
+    verifiedAt: string;
+    xpAwarded: boolean;
+  };
+  questReward?: {
+    alreadyCompleted: boolean;
+    xpEarned: number;
+    totalRewardXP: number;
+    awardedBadges: any[];
+  };
+}

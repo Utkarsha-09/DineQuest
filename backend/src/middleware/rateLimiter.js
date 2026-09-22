@@ -45,9 +45,25 @@ const bookingLimiter = rateLimit({
   },
 });
 
+// ======================================================
+// VERIFICATION RATE LIMITER
+// Strict: 60 requests per 15 minutes to prevent PIN brute forcing
+// ======================================================
+const verificationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  skip: () => process.env.NODE_ENV === "test",
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    message: "Too many verification attempts from this IP, please try again after 15 minutes.",
+  },
+});
+
 module.exports = {
   authLimiter,
   apiLimiter,
   bookingLimiter,
+  verificationLimiter,
 };
 

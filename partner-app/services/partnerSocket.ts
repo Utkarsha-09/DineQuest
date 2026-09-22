@@ -6,11 +6,40 @@ type QuestStartedCallback = (session: ActiveParticipant) => void;
 type QuestCompletedCallback = (data: { sessionId: string; participant: any; reward: any }) => void;
 type ConnectionStatusCallback = (connected: boolean) => void;
 
+export type BookingParticipantVerifiedPayload = {
+  message: string;
+  bookingId: string;
+  bookingReference: string;
+  verifiedCount: number;
+  numberOfMembers: number;
+  status: "CONFIRMED" | "PARTIAL_CHECKIN" | "COMPLETED";
+  participant: {
+    participantNumber: number;
+    displayName: string;
+    status: string;
+    verificationMethod: string;
+    verifiedAt: string;
+  };
+};
+
+export type BookingCompletedPayload = {
+  message: string;
+  bookingId: string;
+  bookingReference: string;
+  status: "COMPLETED";
+  completedAt: string;
+};
+
+type BookingParticipantVerifiedCallback = (data: BookingParticipantVerifiedPayload) => void;
+type BookingCompletedCallback = (data: BookingCompletedPayload) => void;
+
 class PartnerSocketService {
   private socket: Socket | null = null;
   private token: string | null = null;
   private onQuestStartedListeners: Set<QuestStartedCallback> = new Set();
   private onQuestCompletedListeners: Set<QuestCompletedCallback> = new Set();
+  private onBookingParticipantVerifiedListeners: Set<BookingParticipantVerifiedCallback> = new Set();
+  private onBookingCompletedListeners: Set<BookingCompletedCallback> = new Set();
   private onConnectionStatusListeners: Set<ConnectionStatusCallback> = new Set();
 
   public connect(token: string) {
@@ -61,6 +90,20 @@ class PartnerSocketService {
         }
       });
 
+      this.socket.on("booking:participant_verified", (data) => {
+        console.log("WebSocket booking:participant_verified received:", data);
+        if (data?.bookingId) {
+          this.onBookingParticipantVerifiedListeners.forEach((cb) => cb(data));
+        }
+      });
+
+      this.socket.on("booking:completed", (data) => {
+        console.log("WebSocket booking:completed received:", data);
+        if (data?.bookingId) {
+          this.onBookingCompletedListeners.forEach((cb) => cb(data));
+        }
+      });
+
       this.socket.on("disconnect", () => {
         console.log("Partner Socket disconnected");
         this.notifyStatus(false);
@@ -101,6 +144,20 @@ class PartnerSocketService {
     this.onQuestCompletedListeners.add(callback);
     return () => {
       this.onQuestCompletedListeners.delete(callback);
+    };
+  }
+
+  public onParticipantVerified(callback: BookingParticipantVerifiedCallback): () => void {
+    this.onBookingParticipantVerifiedListeners.add(callback);
+    return () => {
+      this.onBookingParticipantVerifiedListeners.delete(callback);
+    };
+  }
+
+  public onBookingCompleted(callback: BookingCompletedCallback): () => void {
+    this.onBookingCompletedListeners.add(callback);
+    return () => {
+      this.onBookingCompletedListeners.delete(callback);
     };
   }
 

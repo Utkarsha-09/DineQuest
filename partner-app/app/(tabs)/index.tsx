@@ -21,21 +21,39 @@ export default function PartnerDashboardScreen() {
   const { partner, token } = usePartnerAuth();
 
   const [participants, setParticipants] = useState<ActiveParticipant[]>([]);
+  const [todayBookingsCount, setTodayBookingsCount] = useState<number>(0);
+  const [todayVerifiedCount, setTodayVerifiedCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [isSocketLive, setIsSocketLive] = useState(partnerSocket.isConnected());
 
-  // Fetch active participants from backend
-  const fetchParticipants = useCallback(
+  // Fetch active participants and today's bookings from backend
+  const fetchDashboardData = useCallback(
     async (showLoadingIndicator = false) => {
       if (!token) return;
       if (showLoadingIndicator) setLoading(true);
 
       try {
-        const data = await partnerApi.getActiveParticipants(token);
-        setParticipants(data);
+        const todayStr = new Date().toISOString().split("T")[0];
+        const [participantsData, bookingsData] = await Promise.allSettled([
+          partnerApi.getActiveParticipants(token),
+          partnerApi.getBookings(token, { date: todayStr }),
+        ]);
+
+        if (participantsData.status === "fulfilled") {
+          setParticipants(participantsData.value);
+        }
+        if (bookingsData.status === "fulfilled") {
+          const bList = bookingsData.value?.bookings || [];
+          setTodayBookingsCount(bList.length);
+          const totalVerified = bList.reduce(
+            (acc, b) => acc + (b.verifiedCount || 0),
+            0
+          );
+          setTodayVerifiedCount(totalVerified);
+        }
       } catch (err: any) {
-        console.error("Error fetching active participants:", err?.message);
+        console.error("Error fetching dashboard data:", err?.message);
       } finally {
         setLoading(false);
         setRefreshing(false);
@@ -46,8 +64,8 @@ export default function PartnerDashboardScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      fetchParticipants(false);
-    }, [fetchParticipants])
+      fetchDashboardData(false);
+    }, [fetchDashboardData])
   );
 
   // Wire up WebSocket listeners
@@ -55,7 +73,7 @@ export default function PartnerDashboardScreen() {
     const unsubStatus = partnerSocket.onConnectionStatus((connected) => {
       setIsSocketLive(connected);
       if (connected) {
-        fetchParticipants(false);
+        fetchDashboardData(false);
       }
     });
 
@@ -71,16 +89,26 @@ export default function PartnerDashboardScreen() {
       setParticipants((prev) => prev.filter((p) => p.sessionId !== sessionId));
     });
 
+    const unsubBookingVerified = partnerSocket.onParticipantVerified(() => {
+      fetchDashboardData(false);
+    });
+
+    const unsubBookingCompleted = partnerSocket.onBookingCompleted(() => {
+      fetchDashboardData(false);
+    });
+
     return () => {
       unsubStatus();
       unsubStarted();
       unsubCompleted();
+      unsubBookingVerified();
+      unsubBookingCompleted();
     };
-  }, [fetchParticipants]);
+  }, [fetchDashboardData]);
 
   const handleRefresh = () => {
     setRefreshing(true);
-    fetchParticipants(false);
+    fetchDashboardData(false);
   };
 
   const handleVerifySession = (sessionId: string) => {
@@ -190,6 +218,45 @@ export default function PartnerDashboardScreen() {
               <Text style={styles.commandStatNum}>90s</Text>
               <Text style={styles.commandStatLabel}>CODE TTL</Text>
             </View>
+          </View>
+        </View>
+
+        {/* SECTION: BOOKABLE EXPERIENCES & GROUP PASSES */}
+        <View style={styles.bookingCard}>
+          <View style={styles.bookingHeader}>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <Text style={styles.bookingKicker}>BOOKABLE EXPERIENCES</Text>
+              <Text style={styles.bookingTitle}>Turfs, Resorts & Activities</Text>
+            </View>
+            <View style={styles.bookingCountBadge}>
+              <Text style={styles.bookingCountText}>
+                {todayBookingsCount} {todayBookingsCount === 1 ? "Booking" : "Bookings"} Today
+                {todayVerifiedCount > 0 ? ` • ${todayVerifiedCount} Checked In` : ""}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.bookingDescription}>
+            Manage scheduled group reservations & verify individual attendee QR passes or 6-digit PIN codes.
+          </Text>
+
+          <View style={styles.bookingActionsRow}>
+            <TouchableOpacity
+              style={styles.bookingPrimaryBtn}
+              onPress={() => router.push("/bookings")}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.bookingPrimaryBtnText}>MANAGE BOOKINGS</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.bookingScannerBtn}
+              onPress={() => router.push("/bookings/scanner")}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.bookingScannerBtnIcon}>📷</Text>
+              <Text style={styles.bookingScannerBtnText}>SCAN PASS</Text>
+            </TouchableOpacity>
           </View>
         </View>
 
@@ -538,5 +605,89 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "800",
     letterSpacing: 0.8,
+  },
+  bookingCard: {
+    backgroundColor: Nocturne.colors.surface,
+    borderRadius: Nocturne.radii.lg,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: Nocturne.colors.border,
+    marginBottom: 16,
+  },
+  bookingHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 10,
+  },
+  bookingKicker: {
+    fontSize: 9,
+    fontWeight: "800",
+    letterSpacing: 1.5,
+    color: Nocturne.colors.primary,
+    marginBottom: 2,
+  },
+  bookingTitle: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: Nocturne.colors.textPrimary,
+  },
+  bookingCountBadge: {
+    backgroundColor: Nocturne.colors.surfaceElevated,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: Nocturne.radii.xs,
+    borderWidth: 1,
+    borderColor: Nocturne.colors.borderLight,
+  },
+  bookingCountText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: Nocturne.colors.highlight,
+  },
+  bookingDescription: {
+    fontSize: 12,
+    color: Nocturne.colors.textMuted,
+    lineHeight: 17,
+    marginBottom: 16,
+  },
+  bookingActionsRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  bookingPrimaryBtn: {
+    flex: 1.4,
+    backgroundColor: Nocturne.colors.primary,
+    height: 42,
+    borderRadius: Nocturne.radii.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bookingPrimaryBtnText: {
+    fontSize: 11,
+    fontWeight: "800",
+    color: Nocturne.colors.textInverse,
+    letterSpacing: 0.8,
+  },
+  bookingScannerBtn: {
+    flex: 1,
+    backgroundColor: Nocturne.colors.surfaceElevated,
+    height: 42,
+    borderRadius: Nocturne.radii.md,
+    borderWidth: 1,
+    borderColor: Nocturne.colors.borderLight,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  bookingScannerBtnIcon: {
+    fontSize: 13,
+  },
+  bookingScannerBtnText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: Nocturne.colors.textPrimary,
+    letterSpacing: 0.5,
   },
 });

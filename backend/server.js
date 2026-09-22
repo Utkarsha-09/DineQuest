@@ -153,6 +153,7 @@ app.use("/api/quest-completions", questCompletionRoutes);
 app.use("/api/badges", badgeRoutes);
 app.use("/api/quest-sessions", questSessionRoutes);
 app.use("/api/partners", partnerRoutes);
+app.use("/api/partner", partnerRoutes);
 app.use("/api/social", socialRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/activities", activityRoutes);
