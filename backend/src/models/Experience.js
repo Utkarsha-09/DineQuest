@@ -85,12 +85,38 @@ const experienceSchema = new mongoose.Schema(
       type: String,
       unique: true,
       sparse: true,
-      default: null,
+      default: undefined,
     },
 
     isActive: {
       type: Boolean,
       default: true,
+    },
+
+    isSponsored: {
+      type: Boolean,
+      default: false,
+    },
+
+    isTemporary: {
+      type: Boolean,
+      default: false,
+    },
+
+    expiresAt: {
+      type: Date,
+      default: null,
+    },
+
+    hasBookableActivities: {
+      type: Boolean,
+      default: false,
+    },
+
+    bookingNotice: {
+      type: String,
+      default: "",
+      trim: true,
     },
   },
   {
@@ -99,6 +125,9 @@ const experienceSchema = new mongoose.Schema(
 );
 
 experienceSchema.pre("validate", function () {
+  if (!this.qrCode) {
+    this.qrCode = undefined;
+  }
   if (
     typeof this.latitude === "number" &&
     typeof this.longitude === "number" &&
@@ -117,5 +146,6 @@ experienceSchema.index({ location: "2dsphere" });
 experienceSchema.index({ isActive: 1, createdAt: -1 });
 experienceSchema.index({ partner: 1, isActive: 1 });
 experienceSchema.index({ city: 1, isActive: 1 });
+experienceSchema.index({ isTemporary: 1, expiresAt: 1 });
 
 module.exports = mongoose.model("Experience", experienceSchema);

@@ -28,7 +28,7 @@ const questSessionSchema = new mongoose.Schema(
 
     verificationMethod: {
       type: String,
-      enum: ["PARTNER_DYNAMIC_QR", "PARTNER_PIN", "QR_LEGACY", "LOCATION", "PARTNER_MANUAL"],
+      enum: ["PARTNER_DYNAMIC_QR", "PARTNER_PIN", "QR_LEGACY", "LOCATION", "PARTNER_MANUAL", "EVENT_PASSCODE"],
       default: "PARTNER_DYNAMIC_QR",
     },
 
