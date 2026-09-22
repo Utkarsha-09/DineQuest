@@ -57,6 +57,8 @@ const partnerRoutes = require("./src/routes/partnerRoutes");
 const socialRoutes = require("./src/routes/socialRoutes");
 const healthRoutes = require("./src/routes/healthRoutes");
 const adminRoutes = require("./src/routes/adminRoutes");
+const activityRoutes = require("./src/routes/activityRoutes");
+const bookingRoutes = require("./src/routes/bookingRoutes");
 
 const { apiLimiter } = require("./src/middleware/rateLimiter");
 const requestLogger = require("./src/middleware/requestLogger");
@@ -153,6 +155,8 @@ app.use("/api/quest-sessions", questSessionRoutes);
 app.use("/api/partners", partnerRoutes);
 app.use("/api/social", socialRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/activities", activityRoutes);
+app.use("/api/bookings", bookingRoutes);
 
 // ======================================================
 // 404 HANDLER
