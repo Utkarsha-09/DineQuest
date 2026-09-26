@@ -38,7 +38,12 @@ export default function RootLayout() {
         firstSegment === "account" ||
         firstSegment === "design-system-preview" ||
         (firstSegment as string) === "public-profile" ||
-        (firstSegment as string) === "messages";
+        (firstSegment as string) === "messages" ||
+        (firstSegment as string) === "experience-activities" ||
+        (firstSegment as string) === "book-activity" ||
+        (firstSegment as string) === "booking-confirmed" ||
+        (firstSegment as string) === "member-passes" ||
+        (firstSegment as string) === "my-bookings";
 
       let token: string | null = null;
 
@@ -146,6 +151,11 @@ export default function RootLayout() {
         <Stack.Screen name="design-system-preview" />
         <Stack.Screen name="public-profile" />
         <Stack.Screen name="messages" />
+        <Stack.Screen name="experience-activities" />
+        <Stack.Screen name="book-activity" />
+        <Stack.Screen name="booking-confirmed" />
+        <Stack.Screen name="member-passes" />
+        <Stack.Screen name="my-bookings" />
       </Stack>
     </UserProvider>
   );

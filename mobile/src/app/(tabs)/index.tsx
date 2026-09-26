@@ -123,6 +123,8 @@ export default function HomeScreen() {
             difficulty: q.difficulty || "Easy",
             image: img,
             isCompleted: false,
+            experienceId: q.experience?._id ? String(q.experience._id) : undefined,
+            experienceName: q.experience?.name || undefined,
           };
         });
         setQuests(mapped);
@@ -152,7 +154,7 @@ export default function HomeScreen() {
   const explorerCity = user?.city || "Aurangabad";
 
   // Featured quest selection: first real backend quest
-  const featuredQuestData: FeaturedQuestData | null = quests.length > 0
+  const featuredQuestData: (FeaturedQuestData & { experienceId?: string; experienceName?: string }) | null = quests.length > 0
     ? {
         id: quests[0].id,
         title: quests[0].title,
@@ -162,6 +164,8 @@ export default function HomeScreen() {
         difficulty: quests[0].difficulty || "Easy",
         description: "Discover one of your city's handpicked venues and earn rewards.",
         image: quests[0].image,
+        experienceId: quests[0].experienceId,
+        experienceName: quests[0].experienceName,
       }
     : null;
 
@@ -192,6 +196,8 @@ export default function HomeScreen() {
     xp: number | string;
     distance?: string;
     image?: any;
+    experienceId?: string;
+    experienceName?: string;
   }) => {
     router.push({
       pathname: "/quest-details",
@@ -202,6 +208,8 @@ export default function HomeScreen() {
         xp: String(questItem.xp),
         distance: questItem.distance || "Nearby",
         icon: "⭐",
+        ...(questItem.experienceId ? { experienceId: questItem.experienceId } : {}),
+        ...(questItem.experienceName ? { experienceName: questItem.experienceName } : {}),
         ...(typeof questItem.image === "string" ? { image: questItem.image } : {}),
       },
     });

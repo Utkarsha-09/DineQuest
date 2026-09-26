@@ -17,11 +17,11 @@ const authLimiter = rateLimit({
 
 // ======================================================
 // GENERAL API RATE LIMITER
-// Relaxed: 600 requests per 15 minutes to allow map/quest/profile exploration
-// ======================================================
+const isDev = process.env.NODE_ENV === "development" || !process.env.NODE_ENV;
+
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 600,
+  max: isDev ? 10000 : 600,
   skip: () => process.env.NODE_ENV === "test",
   standardHeaders: true,
   legacyHeaders: false,

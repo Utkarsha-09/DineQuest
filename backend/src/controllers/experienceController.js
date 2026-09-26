@@ -1,5 +1,6 @@
 const Experience = require("../models/Experience");
 const Partner = require("../models/Partner");
+const BookableActivity = require("../models/BookableActivity");
 
 // ======================================================
 // CREATE EXPERIENCE (ADMIN or PARTNER)
@@ -305,10 +306,51 @@ const deleteExperience = async (req, res, next) => {
   }
 };
 
+// ======================================================
+// GET BOOKABLE ACTIVITIES FOR AN EXPERIENCE (PUBLIC)
+// GET /api/experiences/:id/activities
+// ======================================================
+const getExperienceActivities = async (req, res, next) => {
+  try {
+    const experienceId = req.params.id;
+
+    const experience = await Experience.findById(experienceId);
+    if (!experience || !experience.isActive) {
+      return res.status(404).json({
+        message: "Experience not found or inactive",
+      });
+    }
+
+    const activities = await BookableActivity.find({
+      experience: experienceId,
+      isActive: true,
+    })
+      .sort({ createdAt: -1 })
+      .populate("associatedQuest", "title xpReward");
+
+    return res.json({
+      success: true,
+      experience: {
+        _id: experience._id,
+        name: experience.name,
+        category: experience.category,
+        address: experience.address,
+        city: experience.city,
+        hasBookableActivities: experience.hasBookableActivities,
+        bookingNotice: experience.bookingNotice,
+      },
+      activities,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createExperience,
   getExperiences,
   getExperienceById,
+  getExperienceActivities,
   updateExperience,
   deleteExperience,
 };

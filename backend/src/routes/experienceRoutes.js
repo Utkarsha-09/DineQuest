@@ -6,6 +6,7 @@ const {
   createExperience,
   getExperiences,
   getExperienceById,
+  getExperienceActivities,
   updateExperience,
   deleteExperience,
 } = require("../controllers/experienceController");
@@ -25,6 +26,9 @@ router.get("/", getExperiences);
 
 // Get one experience
 router.get("/:id", validateObjectId("id"), getExperienceById);
+
+// Get bookable activities for an experience
+router.get("/:id/activities", validateObjectId("id"), getExperienceActivities);
 
 // ======================================================
 // PROTECTED MUTATION ROUTES (ADMIN or PARTNER)

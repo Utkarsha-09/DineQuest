@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   ScrollView,
@@ -25,6 +25,7 @@ import {
   QuestMeta,
   SectionHeader,
 } from "../components/dinequest";
+import { fetchExperienceActivities } from "../services/booking";
 
 export default function QuestDetailsScreen() {
   const router = useRouter();
@@ -73,6 +74,50 @@ export default function QuestDetailsScreen() {
   const venueTitle = String(experienceName || questTitle);
   const venueAddress = String(address || "Registered partner venue");
   const venueCity = String(city || "Aurangabad");
+
+  const [hasBookable, setHasBookable] = useState(false);
+  const [resolvedExperienceId, setResolvedExperienceId] = useState<string | undefined>(experienceId);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function checkExperienceBookable() {
+      try {
+        let expId = experienceId;
+        if (!expId && questId) {
+          const qRes = await apiRequest(`/api/quests/${questId}`);
+          if (qRes?.quest?.experience) {
+            expId = typeof qRes.quest.experience === "object"
+              ? String(qRes.quest.experience._id)
+              : String(qRes.quest.experience);
+            if (isMounted && expId) {
+              setResolvedExperienceId(expId);
+            }
+          }
+        }
+
+        if (expId) {
+          const res = await fetchExperienceActivities(expId);
+          if (
+            isMounted &&
+            ((res && res.activities && res.activities.length > 0) ||
+              res?.experience?.hasBookableActivities)
+          ) {
+            setHasBookable(true);
+            setResolvedExperienceId(expId);
+          }
+        }
+      } catch (err) {
+        // Non-blocking
+      }
+    }
+
+    checkExperienceBookable();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [experienceId, questId]);
 
   const getCompellingDescription = () => {
     if (description && description.trim().length > 0) {
@@ -308,7 +353,49 @@ export default function QuestDetailsScreen() {
         </View>
 
         {/* ===================================================
-            F. ACTION BUTTONS
+            F. BOOKABLE ACTIVITIES (IF AVAILABLE)
+        =================================================== */}
+        {hasBookable && (
+          <View style={styles.bookableCard}>
+            <View style={styles.bookableBadgeRow}>
+              <View style={styles.bookableTag}>
+                <Ionicons
+                  name="calendar-outline"
+                  size={12}
+                  color={Colors.accentPrimary}
+                />
+                <Text style={styles.bookableTagText}>BOOKABLE VENUE</Text>
+              </View>
+            </View>
+            <Text style={styles.bookableTitle}>
+              Turfs, Resorts & Scheduled Activities
+            </Text>
+            <Text style={styles.bookableBody}>
+              This venue offers bookable slots with single-use group passes. Reserve your slot in advance and pay at the venue.
+            </Text>
+            <DineQuestButton
+              label="BOOK AN ACTIVITY →"
+              variant="secondary"
+              size="md"
+              onPress={() =>
+                router.push({
+                  pathname: "/experience-activities" as any,
+                  params: {
+                    experienceId: resolvedExperienceId || experienceId,
+                    experienceName: venueTitle,
+                    category: questCategory,
+                    address: venueAddress,
+                    city: venueCity,
+                  },
+                })
+              }
+              style={{ marginTop: Spacing.sm }}
+            />
+          </View>
+        )}
+
+        {/* ===================================================
+            G. ACTION BUTTONS
         =================================================== */}
         <View style={styles.actionBlock}>
           <DineQuestButton
@@ -489,5 +576,46 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     alignSelf: "center",
+  },
+  bookableCard: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(207, 255, 63, 0.35)",
+    padding: Spacing.lg,
+    marginBottom: Spacing.xl,
+    ...Elevation.card,
+  },
+  bookableBadgeRow: {
+    flexDirection: "row",
+    marginBottom: Spacing.xs,
+  },
+  bookableTag: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(207, 255, 63, 0.12)",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radii.sm,
+  },
+  bookableTagText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.normal,
+  },
+  bookableTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.bold,
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  bookableBody: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    lineHeight: 18,
+    marginBottom: Spacing.sm,
   },
 });

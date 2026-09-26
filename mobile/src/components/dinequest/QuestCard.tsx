@@ -29,6 +29,8 @@ export interface QuestCardData {
   difficulty?: string;
   image?: ImageSourcePropType | string;
   isCompleted?: boolean;
+  experienceId?: string;
+  experienceName?: string;
 }
 
 export interface QuestCardProps {

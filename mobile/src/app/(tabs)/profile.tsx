@@ -209,6 +209,22 @@ export default function ProfileScreen() {
           <View style={styles.headerActionRow}>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="Open my bookings"
+              onPress={() => router.push("/my-bookings" as any)}
+              style={({ pressed }) => [
+                styles.headerIconBtn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name="ticket-outline"
+                size={20}
+                color={Colors.accentPrimary}
+              />
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Open direct messages"
               onPress={() => router.push("/messages" as any)}
               style={({ pressed }) => [
@@ -465,7 +481,44 @@ export default function ProfileScreen() {
             </DineQuestCard>
 
             {/* ===================================================
-                E. YOUR COLLECTION (Real Badges Only)
+                E. MY BOOKINGS & PASSES
+            =================================================== */}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="View my bookings and passes"
+              onPress={() => router.push("/my-bookings" as any)}
+              style={({ pressed }) => [
+                styles.bookingsActionCard,
+                pressed && { opacity: 0.85 },
+              ]}
+            >
+              <View style={styles.bookingsIconBox}>
+                <Ionicons
+                  name="ticket-outline"
+                  size={24}
+                  color={Colors.accentPrimary}
+                />
+              </View>
+              <View style={styles.bookingsInfoBox}>
+                <View style={styles.bookingsTitleRow}>
+                  <Text style={styles.bookingsTitle}>MY BOOKINGS & PASSES</Text>
+                  <View style={styles.bookingsBadge}>
+                    <Text style={styles.bookingsBadgeText}>ACTIVE</Text>
+                  </View>
+                </View>
+                <Text style={styles.bookingsSub}>
+                  Turf, resort & adventure reservations with QR passes
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={20}
+                color={Colors.textTertiary}
+              />
+            </Pressable>
+
+            {/* ===================================================
+                F. YOUR COLLECTION (Real Badges Only)
             =================================================== */}
             <View style={styles.sectionBlock}>
               <SectionHeader
@@ -1153,5 +1206,55 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
     fontWeight: Typography.weights.medium,
+  },
+  bookingsActionCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+    padding: Spacing.md,
+    marginBottom: Spacing.xl,
+    gap: Spacing.md,
+    ...Elevation.card,
+  },
+  bookingsIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(207, 255, 63, 0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bookingsInfoBox: {
+    flex: 1,
+  },
+  bookingsTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  bookingsTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.body,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wide,
+  },
+  bookingsBadge: {
+    backgroundColor: Colors.surfaceElevated,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: Radii.sm,
+  },
+  bookingsBadgeText: {
+    color: Colors.accentPrimary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+  },
+  bookingsSub: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.meta,
+    marginTop: 2,
   },
 });
