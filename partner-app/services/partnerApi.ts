@@ -90,6 +90,79 @@ export interface VerificationResult {
   completion?: any;
 }
 
+export interface VenueExperience {
+  _id: string;
+  name: string;
+  category: string;
+  address: string;
+  city: string;
+  description?: string;
+  isActive: boolean;
+}
+
+export interface VenueActivity {
+  _id: string;
+  title: string;
+  category: string;
+  pricingType: string;
+  price: number;
+  durationMinutes?: number;
+}
+
+export interface VenueResponse {
+  success: boolean;
+  venue: VenueExperience | null;
+  experiences: VenueExperience[];
+  activities: VenueActivity[];
+}
+
+export interface PartnerQuestPayload {
+  title: string;
+  description: string;
+  difficulty: "Easy" | "Medium" | "Hard";
+  questType: "Daily" | "Weekend" | "Special";
+  badgeName?: string;
+  imageUrl?: string;
+  bookingActivity?: string;
+  experienceId?: string;
+  startDate?: string;
+  endDate?: string;
+  publish?: boolean;
+  isActive?: boolean;
+}
+
+export interface PartnerQuestItem {
+  _id: string;
+  title: string;
+  description: string;
+  experience: {
+    _id: string;
+    name: string;
+    category?: string;
+    address?: string;
+    city?: string;
+  } | string;
+  partner?: string;
+  xpReward: number;
+  badgeName?: string;
+  imageUrl?: string;
+  difficulty: "Easy" | "Medium" | "Hard";
+  questType: "Daily" | "Weekend" | "Special";
+  isActive: boolean;
+  bookingActivity?: {
+    _id: string;
+    title: string;
+    category: string;
+    pricingType?: string;
+    price?: number;
+  } | null;
+  activeExplorers?: number;
+  startDate?: string;
+  endDate?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface VenueQuest {
   _id: string;
   title: string;
@@ -174,12 +247,86 @@ export const partnerApi = {
     }
   },
 
-  // Quests for an Experience
+  // Quests for an Experience (Public view)
   getQuestsByExperience: async (experienceId: string): Promise<VenueQuest[]> => {
     const res = await axios.get(`${BASE_URL}/api/quests`, {
       params: { experience: experienceId },
     });
     return res.data.quests || [];
+  },
+
+  // ----------------------------------------------------
+  // PARTNER VENUE & QUEST MANAGEMENT
+  // ----------------------------------------------------
+
+  // Get authenticated partner's venue and bookable activities
+  getVenue: async (token: string): Promise<VenueResponse> => {
+    const res = await axios.get(`${BASE_URL}/api/partners/venue`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return res.data;
+  },
+
+  // Get all quests owned by authenticated partner (both Live and Drafts)
+  getPartnerQuests: async (
+    token: string
+  ): Promise<{ success: boolean; count: number; quests: PartnerQuestItem[] }> => {
+    const res = await axios.get(`${BASE_URL}/api/partners/quests`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    return {
+      success: res.data.success,
+      count: res.data.count || 0,
+      quests: res.data.quests || [],
+    };
+  },
+
+  // Create a new quest for partner's venue
+  createQuest: async (
+    payload: PartnerQuestPayload,
+    token: string
+  ): Promise<{ success: boolean; message: string; quest: PartnerQuestItem }> => {
+    const res = await axios.post(`${BASE_URL}/api/partners/quests`, payload, {
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    return res.data;
+  },
+
+  // Update an existing partner quest
+  updateQuest: async (
+    id: string,
+    payload: Partial<PartnerQuestPayload>,
+    token: string
+  ): Promise<{ success: boolean; message: string; quest: PartnerQuestItem }> => {
+    const res = await axios.put(`${BASE_URL}/api/partners/quests/${id}`, payload, {
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    return res.data;
+  },
+
+  // Toggle or set quest live status (publish vs pause/draft)
+  toggleQuestStatus: async (
+    id: string,
+    token: string,
+    isActive?: boolean
+  ): Promise<{ success: boolean; message: string; quest: { id: string; title: string; isActive: boolean } }> => {
+    const res = await axios.patch(
+      `${BASE_URL}/api/partners/quests/${id}/status`,
+      isActive !== undefined ? { isActive } : {},
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    return res.data;
   },
 
   // ----------------------------------------------------

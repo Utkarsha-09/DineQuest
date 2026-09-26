@@ -24,6 +24,14 @@ const {
 } = require("../controllers/partnerBookingController");
 
 const {
+  getPartnerVenue,
+  getPartnerQuests,
+  createPartnerQuest,
+  updatePartnerQuest,
+  toggleQuestStatus,
+} = require("../controllers/partnerQuestController");
+
+const {
   authLimiter,
   verificationLimiter,
 } = require("../middleware/rateLimiter");
@@ -45,6 +53,40 @@ router.get(
   "/profile",
   protectPartner,
   getPartnerProfile
+);
+
+// Venue & Experience overview for authenticated partner
+router.get(
+  "/venue",
+  protectPartner,
+  getPartnerVenue
+);
+
+// Quests management for authenticated partner
+router.get(
+  "/quests",
+  protectPartner,
+  getPartnerQuests
+);
+
+router.post(
+  "/quests",
+  protectPartner,
+  createPartnerQuest
+);
+
+router.put(
+  "/quests/:id",
+  validateObjectId("id"),
+  protectPartner,
+  updatePartnerQuest
+);
+
+router.patch(
+  "/quests/:id/status",
+  validateObjectId("id"),
+  protectPartner,
+  toggleQuestStatus
 );
 
 // Active participants

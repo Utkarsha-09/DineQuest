@@ -86,6 +86,13 @@ const questSchema = new mongoose.Schema(
       default: null,
     },
 
+    partner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Partner",
+      default: null,
+      index: true,
+    },
+
     bookingActivity: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "BookableActivity",
@@ -136,6 +143,7 @@ questSchema.pre("validate", function () {
 
 questSchema.index({ isActive: 1, createdAt: -1 });
 questSchema.index({ experience: 1, isActive: 1 });
+questSchema.index({ partner: 1, isActive: 1 });
 questSchema.index({ badgeName: 1 });
 questSchema.index({ isActive: 1, startDate: 1, endDate: 1 });
 
