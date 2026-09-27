@@ -6,6 +6,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { PartnersPage } from "./pages/PartnersPage";
 import { PartnerDetailPage } from "./pages/PartnerDetailPage";
+import { SponsoredEventsPage } from "./pages/SponsoredEventsPage";
 
 export const App: React.FC = () => {
   return (
@@ -37,6 +38,14 @@ export const App: React.FC = () => {
             element={
               <AdminRoute>
                 <PartnerDetailPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/sponsored-events"
+            element={
+              <AdminRoute>
+                <SponsoredEventsPage />
               </AdminRoute>
             }
           />

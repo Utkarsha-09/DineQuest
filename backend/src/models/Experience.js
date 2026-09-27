@@ -17,7 +17,15 @@ const experienceSchema = new mongoose.Schema(
     category: {
       type: String,
       required: true,
-      enum: ["Restaurant", "Cafe"],
+      enum: [
+        "Restaurant",
+        "Cafe",
+        "Event",
+        "Outdoors",
+        "Sports",
+        "Culture",
+        "Pop-up",
+      ],
     },
 
     description: {

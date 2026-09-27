@@ -85,7 +85,15 @@ const getQuests = async (req, res, next) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
     const skip = (page - 1) * limit;
 
-    const filter = { isActive: true };
+    const now = new Date();
+    const filter = {
+      isActive: true,
+      $or: [
+        { endDate: null },
+        { endDate: { $exists: false } },
+        { endDate: { $gt: now } },
+      ],
+    };
     if (req.query.experience) {
       filter.experience = req.query.experience;
     }
@@ -96,19 +104,32 @@ const getQuests = async (req, res, next) => {
       filter.questType = req.query.questType;
     }
 
-    const total = await Quest.countDocuments(filter);
-    const quests = await Quest.find(filter)
+    const rawQuests = await Quest.find(filter)
       .populate("experience")
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit);
+      .sort({ createdAt: -1 });
+
+    // Filter out quests associated with expired temporary experiences
+    const validQuests = rawQuests.filter((q) => {
+      if (
+        q.experience &&
+        q.experience.isTemporary &&
+        q.experience.expiresAt &&
+        new Date(q.experience.expiresAt) <= now
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    const total = validQuests.length;
+    const paginatedQuests = validQuests.slice(skip, skip + limit);
 
     res.status(200).json({
-      count: quests.length,
+      count: paginatedQuests.length,
       total,
       page,
-      totalPages: Math.ceil(total / limit),
-      quests,
+      totalPages: Math.ceil(total / limit) || 1,
+      quests: paginatedQuests,
     });
   } catch (error) {
     next(error);
@@ -129,6 +150,24 @@ const getQuestById = async (req, res, next) => {
     if (!quest) {
       return res.status(404).json({
         message: "Quest not found",
+      });
+    }
+
+    const now = new Date();
+    if (quest.endDate && new Date(quest.endDate) <= now) {
+      return res.status(404).json({
+        message: "Quest has expired",
+      });
+    }
+
+    if (
+      quest.experience &&
+      quest.experience.isTemporary &&
+      quest.experience.expiresAt &&
+      new Date(quest.experience.expiresAt) <= now
+    ) {
+      return res.status(404).json({
+        message: "Quest experience has expired",
       });
     }
 

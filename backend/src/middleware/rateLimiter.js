@@ -1,12 +1,15 @@
 const rateLimit = require("express-rate-limit");
 
 // ======================================================
-// AUTHENTICATION RATE LIMITER
-// Strict: 15 requests per 15 minutes for auth/sensitive endpoints
+// RATE LIMITERS
 // ======================================================
+const isDev = process.env.NODE_ENV === "development" || !process.env.NODE_ENV;
+
+// AUTHENTICATION RATE LIMITER
+// Strict: 15 requests per 15 minutes for auth/sensitive endpoints in prod, higher in dev
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 15,
+  max: isDev ? 1000 : 15,
   skip: () => process.env.NODE_ENV === "test",
   standardHeaders: true,
   legacyHeaders: false,
@@ -17,8 +20,6 @@ const authLimiter = rateLimit({
 
 // ======================================================
 // GENERAL API RATE LIMITER
-const isDev = process.env.NODE_ENV === "development" || !process.env.NODE_ENV;
-
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: isDev ? 10000 : 600,

@@ -112,7 +112,15 @@ const getExperiences = async (req, res, next) => {
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 50));
     const skip = (page - 1) * limit;
 
-    const filter = { isActive: true };
+    const now = new Date();
+    const filter = {
+      isActive: true,
+      $or: [
+        { expiresAt: null },
+        { expiresAt: { $exists: false } },
+        { expiresAt: { $gt: now } },
+      ],
+    };
     if (req.query.city) {
       filter.city = req.query.city;
     }
@@ -161,6 +169,17 @@ const getExperienceById = async (req, res, next) => {
     if (!experience) {
       return res.status(404).json({
         message: "Experience not found",
+      });
+    }
+
+    const now = new Date();
+    if (
+      experience.isTemporary &&
+      experience.expiresAt &&
+      new Date(experience.expiresAt) <= now
+    ) {
+      return res.status(404).json({
+        message: "Experience has expired",
       });
     }
 

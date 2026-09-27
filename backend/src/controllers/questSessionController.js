@@ -3,6 +3,7 @@ const QuestSession = require("../models/QuestSession");
 const Quest = require("../models/Quest");
 const Experience = require("../models/Experience");
 const QuestCompletion = require("../models/QuestCompletion");
+const { completeQuestAtomic } = require("../services/questCompletionService");
 
 // ======================================================
 // START QUEST SESSION — EXPLORER
@@ -49,6 +50,26 @@ const startQuestSession = async (req, res, next) => {
       });
     }
 
+    // Expiration guards
+    const now = new Date();
+    if (quest.startDate && new Date(quest.startDate) > now) {
+      return res.status(400).json({
+        message: "This event has not started yet",
+      });
+    }
+
+    if (quest.endDate && new Date(quest.endDate) <= now) {
+      return res.status(400).json({
+        message: "This sponsored event has expired",
+      });
+    }
+
+    if (quest.experience.expiresAt && new Date(quest.experience.expiresAt) <= now) {
+      return res.status(400).json({
+        message: "This event venue/experience has expired",
+      });
+    }
+
     // 3. Prevent multiple active sessions (check and expire stale ones)
     const existingSession = await QuestSession.findOne({
       user: userId,
@@ -75,6 +96,11 @@ const startQuestSession = async (req, res, next) => {
     // 4. Create new session with 24-hour expiration
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
+    // Derive session verificationMethod from quest.verificationType
+    let verificationMethod = "PARTNER_DYNAMIC_QR";
+    if (quest.verificationType === "LOCATION") verificationMethod = "LOCATION";
+    else if (quest.verificationType === "EVENT_CODE") verificationMethod = "EVENT_PASSCODE";
+
     let session;
     try {
       session = await QuestSession.create({
@@ -82,7 +108,7 @@ const startQuestSession = async (req, res, next) => {
         quest: quest._id,
         experience: quest.experience._id,
         status: "ACTIVE",
-        verificationMethod: "PARTNER_DYNAMIC_QR",
+        verificationMethod,
         expiresAt,
       });
     } catch (createError) {
@@ -444,10 +470,191 @@ const getPartnerActiveParticipants = async (req, res, next) => {
   }
 };
 
+
+// ======================================================
+// HAVERSINE DISTANCE HELPER (metres)
+// ======================================================
+
+const haversineDistanceMeters = (lat1, lon1, lat2, lon2) => {
+  const R = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+};
+
+// ======================================================
+// VERIFY SESSION — GPS LOCATION CHECK-IN
+// ======================================================
+
+const verifySessionLocation = async (req, res, next) => {
+  try {
+    const sessionId = req.params.sessionId || req.params.id;
+    const userId = req.user._id;
+    const { latitude, longitude } = req.body;
+
+    if (latitude == null || longitude == null) {
+      return res.status(400).json({ message: "latitude and longitude are required" });
+    }
+
+    const session = await QuestSession.findOne({ _id: sessionId, user: userId, status: "ACTIVE" });
+    if (!session) {
+      return res.status(400).json({ message: "Active session not found or already completed" });
+    }
+
+    if (session.expiresAt && new Date(session.expiresAt) <= new Date()) {
+      session.status = "EXPIRED";
+      await session.save();
+      return res.status(400).json({ message: "Quest session has expired" });
+    }
+
+    const quest = await Quest.findById(session.quest).populate("experience");
+    if (!quest) return res.status(404).json({ message: "Quest not found" });
+
+    if (quest.verificationType !== "LOCATION") {
+      return res.status(400).json({ message: "This quest does not use location verification" });
+    }
+    if (quest.startDate && new Date(quest.startDate) > new Date()) {
+      return res.status(400).json({ message: "This event has not started yet" });
+    }
+    if (quest.endDate && new Date(quest.endDate) <= new Date()) {
+      return res.status(400).json({ message: "This sponsored event has expired" });
+    }
+
+    const exp = quest.experience;
+    if (!exp || exp.latitude == null || exp.longitude == null) {
+      return res.status(400).json({ message: "Experience location not configured" });
+    }
+    if (exp.expiresAt && new Date(exp.expiresAt) <= new Date()) {
+      return res.status(400).json({ message: "This event venue/experience has expired" });
+    }
+
+    const radiusMeters = quest.checkInRadiusMeters || 100;
+    const distanceMeters = haversineDistanceMeters(latitude, longitude, exp.latitude, exp.longitude);
+
+    if (distanceMeters > radiusMeters) {
+      return res.status(400).json({
+        message: "You are too far from the venue. Distance: " + Math.round(distanceMeters) + "m, required: within " + radiusMeters + "m",
+        distanceMeters: Math.round(distanceMeters),
+        radiusMeters,
+      });
+    }
+
+    // Atomic completion pipeline
+    const completionResult = await completeQuestAtomic({
+      sessionId: session._id,
+      verificationMethod: "LOCATION",
+      io: req.io,
+    });
+
+    return res.status(200).json({
+      message: "Location verified! Quest completed 🎉",
+      distanceMeters: Math.round(distanceMeters),
+      radiusMeters,
+      xpEarned: completionResult.reward.questXP,
+      completion: completionResult.completion._id,
+      session: completionResult.session,
+      reward: completionResult.reward,
+      achievements: completionResult.achievements,
+    });
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ message: error.message });
+    }
+    if (error.name === "QuestAlreadyCompletedError" || error.name === "SessionExpiredError") {
+      return res.status(400).json({ message: error.message });
+    }
+    next(error);
+  }
+};
+
+// ======================================================
+// VERIFY SESSION — EVENT PASSCODE CHECK
+// ======================================================
+
+const verifySessionEventCode = async (req, res, next) => {
+  try {
+    const sessionId = req.params.sessionId || req.params.id;
+    const userId = req.user._id;
+    const { eventCode } = req.body;
+
+    if (!eventCode) return res.status(400).json({ message: "eventCode is required" });
+
+    const session = await QuestSession.findOne({ _id: sessionId, user: userId, status: "ACTIVE" });
+    if (!session) {
+      return res.status(400).json({ message: "Active session not found or already completed" });
+    }
+
+    if (session.expiresAt && new Date(session.expiresAt) <= new Date()) {
+      session.status = "EXPIRED";
+      await session.save();
+      return res.status(400).json({ message: "Quest session has expired" });
+    }
+
+    const quest = await Quest.findById(session.quest).select("+eventCodeHash").populate("experience");
+    if (!quest) return res.status(404).json({ message: "Quest not found" });
+
+    if (quest.verificationType !== "EVENT_CODE") {
+      return res.status(400).json({ message: "This quest does not use event passcode verification" });
+    }
+    if (quest.startDate && new Date(quest.startDate) > new Date()) {
+      return res.status(400).json({ message: "This event has not started yet" });
+    }
+    if (quest.endDate && new Date(quest.endDate) <= new Date()) {
+      return res.status(400).json({ message: "This sponsored event has expired" });
+    }
+    if (quest.experience?.expiresAt && new Date(quest.experience.expiresAt) <= new Date()) {
+      return res.status(400).json({ message: "This event venue/experience has expired" });
+    }
+    if (!quest.eventCodeHash) {
+      return res.status(400).json({ message: "Event passcode not configured" });
+    }
+
+    const normalizedInput = eventCode.trim().toUpperCase();
+    const inputHash = crypto.createHash("sha256").update(normalizedInput).digest("hex");
+    const storedBuf = Buffer.from(quest.eventCodeHash, "hex");
+    const inputBuf = Buffer.from(inputHash, "hex");
+
+    if (storedBuf.length !== inputBuf.length || !crypto.timingSafeEqual(storedBuf, inputBuf)) {
+      return res.status(400).json({ message: "Incorrect event passcode" });
+    }
+
+    // Atomic completion pipeline
+    const completionResult = await completeQuestAtomic({
+      sessionId: session._id,
+      verificationMethod: "EVENT_PASSCODE",
+      io: req.io,
+    });
+
+    return res.status(200).json({
+      message: "Passcode verified! Quest completed 🎉",
+      xpEarned: completionResult.reward.questXP,
+      completion: completionResult.completion._id,
+      session: completionResult.session,
+      reward: completionResult.reward,
+      achievements: completionResult.achievements,
+    });
+  } catch (error) {
+    if (error.statusCode) {
+      return res.status(error.statusCode).json({ message: error.message });
+    }
+    if (error.name === "QuestAlreadyCompletedError" || error.name === "SessionExpiredError") {
+      return res.status(400).json({ message: error.message });
+    }
+    next(error);
+  }
+};
+
 module.exports = {
   startQuestSession,
   generateVerificationToken,
   cancelQuestSession,
   getActiveQuestSessions,
   getPartnerActiveParticipants,
+  verifySessionLocation,
+  verifySessionEventCode,
 };

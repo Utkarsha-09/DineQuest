@@ -38,6 +38,7 @@ const completeQuestAtomic = async ({
   verificationCode,
   partnerId,
   io,
+  verificationMethod,
 }) => {
   const dbSession = await mongoose.startSession();
   dbSession.startTransaction();
@@ -58,15 +59,20 @@ const completeQuestAtomic = async ({
       throw err;
     }
 
-    // 2. Validate Partner ownership of the experience
-    if (
-      !sessionDoc.experience ||
-      !sessionDoc.experience.partner ||
-      sessionDoc.experience.partner.toString() !== partnerId.toString()
-    ) {
-      const err = new Error("You are not authorized to verify quests for this venue");
-      err.statusCode = 403;
-      throw err;
+    const isDirectVerification =
+      verificationMethod === "LOCATION" || verificationMethod === "EVENT_PASSCODE";
+
+    // 2. Validate Partner ownership of the experience (for partner verifications)
+    if (!isDirectVerification) {
+      if (
+        !sessionDoc.experience ||
+        !sessionDoc.experience.partner ||
+        sessionDoc.experience.partner.toString() !== partnerId?.toString()
+      ) {
+        const err = new Error("You are not authorized to verify quests for this venue");
+        err.statusCode = 403;
+        throw err;
+      }
     }
 
     // 3. Validate Session status
@@ -86,31 +92,49 @@ const completeQuestAtomic = async ({
       throw new SessionExpiredError("Quest session has expired. Explorer must start a new quest.");
     }
 
-    // 5. Validate Dynamic Verification Token / PIN
-    const dv = sessionDoc.dynamicVerification;
-    if (!dv || !dv.expiresAt || (!dv.tokenHash && !dv.pinHash)) {
-      throw new InvalidVerificationCodeError(
-        "No active verification code found for this session. Explorer must tap Verify Visit."
-      );
+    // Validate Quest and Experience expiration guards
+    if (sessionDoc.quest?.endDate && new Date(sessionDoc.quest.endDate) <= now) {
+      const err = new Error("This sponsored event has expired");
+      err.statusCode = 400;
+      throw err;
+    }
+    if (sessionDoc.experience?.expiresAt && new Date(sessionDoc.experience.expiresAt) <= now) {
+      const err = new Error("This sponsored event has expired");
+      err.statusCode = 400;
+      throw err;
     }
 
-    if (dv.isUsed) {
-      throw new InvalidVerificationCodeError("This verification code has already been used.");
-    }
+    let finalVerificationMethod = verificationMethod;
 
-    if (new Date(dv.expiresAt) <= now) {
-      throw new InvalidVerificationCodeError("Verification code has expired. Explorer must generate a new code.");
-    }
+    // 5. Validate Dynamic Verification Token / PIN (only for partner QR/PIN flow)
+    if (!isDirectVerification) {
+      const dv = sessionDoc.dynamicVerification;
+      if (!dv || !dv.expiresAt || (!dv.tokenHash && !dv.pinHash)) {
+        throw new InvalidVerificationCodeError(
+          "No active verification code found for this session. Explorer must tap Verify Visit."
+        );
+      }
 
-    // Validate hash against supplied verificationCode (token or PIN)
-    const suppliedClean = String(verificationCode).trim();
-    const suppliedHash = crypto.createHash("sha256").update(suppliedClean).digest("hex");
+      if (dv.isUsed) {
+        throw new InvalidVerificationCodeError("This verification code has already been used.");
+      }
 
-    const matchesToken = dv.tokenHash && suppliedHash === dv.tokenHash;
-    const matchesPin = dv.pinHash && suppliedHash === dv.pinHash;
+      if (new Date(dv.expiresAt) <= now) {
+        throw new InvalidVerificationCodeError("Verification code has expired. Explorer must generate a new code.");
+      }
 
-    if (!matchesToken && !matchesPin) {
-      throw new InvalidVerificationCodeError("Invalid verification code or PIN.");
+      // Validate hash against supplied verificationCode (token or PIN)
+      const suppliedClean = String(verificationCode).trim();
+      const suppliedHash = crypto.createHash("sha256").update(suppliedClean).digest("hex");
+
+      const matchesToken = dv.tokenHash && suppliedHash === dv.tokenHash;
+      const matchesPin = dv.pinHash && suppliedHash === dv.pinHash;
+
+      if (!matchesToken && !matchesPin) {
+        throw new InvalidVerificationCodeError("Invalid verification code or PIN.");
+      }
+
+      finalVerificationMethod = matchesPin ? "PARTNER_PIN" : "PARTNER_DYNAMIC_QR";
     }
 
     // 6. Check for duplicate QuestCompletion (idempotency guard)
@@ -132,24 +156,31 @@ const completeQuestAtomic = async ({
       throw new QuestAlreadyCompletedError();
     }
 
-    // 7. Atomically lock session & burn verification code
+    // 7. Atomically lock session & burn verification code if applicable
+    const lockFilter = {
+      _id: sessionId,
+      status: "ACTIVE",
+    };
+    if (!isDirectVerification) {
+      lockFilter["dynamicVerification.isUsed"] = false;
+    }
+
+    const sessionUpdate = {
+      status: "COMPLETED",
+      completedAt: now,
+      qrVerifiedAt: now,
+      verifiedBy: partnerId || null,
+      verificationMethod: finalVerificationMethod,
+    };
+
+    if (sessionDoc.dynamicVerification?.expiresAt) {
+      sessionUpdate["dynamicVerification.isUsed"] = true;
+      sessionUpdate["dynamicVerification.usedAt"] = now;
+    }
+
     const lockedSession = await QuestSession.findOneAndUpdate(
-      {
-        _id: sessionId,
-        status: "ACTIVE",
-        "dynamicVerification.isUsed": false,
-      },
-      {
-        $set: {
-          status: "COMPLETED",
-          completedAt: now,
-          qrVerifiedAt: now,
-          verifiedBy: partnerId,
-          verificationMethod: matchesPin ? "PARTNER_PIN" : "PARTNER_DYNAMIC_QR",
-          "dynamicVerification.isUsed": true,
-          "dynamicVerification.usedAt": now,
-        },
-      },
+      lockFilter,
+      { $set: sessionUpdate },
       { session: dbSession, returnDocument: "after" }
     );
 
@@ -165,8 +196,8 @@ const completeQuestAtomic = async ({
           quest: sessionDoc.quest._id,
           experience: sessionDoc.experience._id,
           session: sessionDoc._id,
-          verifiedBy: partnerId,
-          verificationMethod: matchesPin ? "PARTNER_PIN" : "PARTNER_DYNAMIC_QR",
+          verifiedBy: partnerId || null,
+          verificationMethod: finalVerificationMethod,
           xpEarned: sessionDoc.quest.xpReward,
           completedAt: now,
         },
@@ -249,34 +280,37 @@ const completeQuestAtomic = async ({
     // ==================================================
 
     if (io) {
-      // Broadcast to Partner room (NO EMAIL PII)
-      const partnerRoom = `partner:${partnerId}`;
-      io.to(partnerRoom).emit("quest:completed", {
-        message: "Participant completed the quest 🎉",
-        sessionId: lockedSession._id,
-        participant: {
-          id: updatedUser._id,
-          name: updatedUser.name,
-          city: updatedUser.city,
-        },
-        quest: {
-          id: sessionDoc.quest._id,
-          title: sessionDoc.quest.title,
-        },
-        experience: {
-          id: sessionDoc.experience._id,
-          name: sessionDoc.experience.name,
-        },
-        completedAt: lockedSession.completedAt,
-        reward: {
-          questXP: sessionDoc.quest.xpReward,
-          badgeXP: totalRewardXP - sessionDoc.quest.xpReward,
-          totalXPEarned: totalRewardXP,
-          totalXP: updatedUser.xp,
-          level: updatedUser.level,
-          adventureScore: updatedUser.adventureScore,
-        },
-      });
+      // Broadcast to Partner room (NO EMAIL PII) if partner verification
+      if (partnerId) {
+        const partnerRoom = `partner:${partnerId}`;
+        io.to(partnerRoom).emit("quest:completed", {
+          message: "Participant completed the quest 🎉",
+          sessionId: lockedSession._id,
+          participant: {
+            id: updatedUser._id,
+            name: updatedUser.name,
+            city: updatedUser.city,
+          },
+          quest: {
+            id: sessionDoc.quest._id,
+            title: sessionDoc.quest.title,
+          },
+          experience: {
+            id: sessionDoc.experience._id,
+            name: sessionDoc.experience.name,
+          },
+          completedAt: lockedSession.completedAt,
+          reward: {
+            questXP: sessionDoc.quest.xpReward,
+            badgeXP: totalRewardXP - sessionDoc.quest.xpReward,
+            totalXPEarned: totalRewardXP,
+            totalXP: updatedUser.xp,
+            level: updatedUser.level,
+            adventureScore: updatedUser.adventureScore,
+          },
+        });
+        console.log(`quest:completed emitted to ${partnerRoom} (sanitized, zero email PII) ⚡`);
+      }
 
       // Broadcast to Explorer private room to trigger celebration screen
       const explorerRoom = `user:${updatedUser._id}`;
@@ -306,7 +340,6 @@ const completeQuestAtomic = async ({
         },
       });
 
-      console.log(`quest:completed emitted to ${partnerRoom} (sanitized, zero email PII) ⚡`);
       console.log(`quest:verified emitted to ${explorerRoom} ⚡`);
     }
 

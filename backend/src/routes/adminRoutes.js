@@ -13,6 +13,16 @@ const {
 } = require("../controllers/adminController");
 
 const {
+  getSponsoredEvents,
+  getSponsoredEvent,
+  createSponsoredEvent,
+  updateSponsoredEvent,
+  toggleSponsoredEventStatus,
+  deleteSponsoredEvent,
+  sweepExpiredSponsoredEvents,
+} = require("../controllers/adminSponsoredController");
+
+const {
   authenticate,
   requireRole,
   validateObjectId,
@@ -66,5 +76,46 @@ router.patch(
   validateObjectId("identifier"),
   reactivatePartner
 );
+
+// ======================================================
+// SPONSORED EVENTS ROUTES (ADMIN)
+// ======================================================
+
+// List sponsored events
+router.get("/sponsored-events", getSponsoredEvents);
+
+// Get single sponsored event detail
+router.get(
+  "/sponsored-events/:id",
+  validateObjectId("id"),
+  getSponsoredEvent
+);
+
+// Create sponsored event
+router.post("/sponsored-events", createSponsoredEvent);
+
+// Update sponsored event
+router.put(
+  "/sponsored-events/:id",
+  validateObjectId("id"),
+  updateSponsoredEvent
+);
+
+// Toggle publish/pause status
+router.patch(
+  "/sponsored-events/:id/status",
+  validateObjectId("id"),
+  toggleSponsoredEventStatus
+);
+
+// Soft delete sponsored event
+router.delete(
+  "/sponsored-events/:id",
+  validateObjectId("id"),
+  deleteSponsoredEvent
+);
+
+// Manual trigger for expiry sweeper
+router.post("/sponsored-events/sweep-expired", sweepExpiredSponsoredEvents);
 
 module.exports = router;

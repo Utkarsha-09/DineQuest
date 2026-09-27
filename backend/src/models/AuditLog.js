@@ -16,23 +16,57 @@ const auditLogSchema = new mongoose.Schema(
       lowercase: true,
     },
 
+    // For partner-targeted audits
     partnerId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Partner",
-      required: true,
+      required: false,
+      default: null,
       index: true,
     },
 
     partnerBusiness: {
       type: String,
-      required: true,
+      required: false,
+      default: "",
+      trim: true,
+    },
+
+    // Generic target fields for sponsored events and other admin actions
+    targetType: {
+      type: String,
+      enum: ["PARTNER", "SPONSORED_EVENT", "QUEST"],
+      default: "PARTNER",
+      index: true,
+    },
+
+    targetId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+      index: true,
+    },
+
+    targetTitle: {
+      type: String,
+      default: "",
       trim: true,
     },
 
     action: {
       type: String,
       required: true,
-      enum: ["APPROVE", "REJECT", "SUSPEND", "REACTIVATE"],
+      enum: [
+        "APPROVE",
+        "REJECT",
+        "SUSPEND",
+        "REACTIVATE",
+        "SPONSORED_CREATE",
+        "SPONSORED_UPDATE",
+        "SPONSORED_PUBLISH",
+        "SPONSORED_PAUSE",
+        "SPONSORED_EXPIRE",
+        "SPONSORED_DELETE",
+      ],
       index: true,
     },
 
@@ -52,6 +86,11 @@ const auditLogSchema = new mongoose.Schema(
       trim: true,
     },
 
+    metadata: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {},
+    },
+
     ip: {
       type: String,
       default: "",
@@ -65,10 +104,11 @@ const auditLogSchema = new mongoose.Schema(
     },
   },
   {
-    timestamps: true,
+    timestamps: false,
+    versionKey: false,
   }
 );
 
-auditLogSchema.index({ createdAt: -1 });
+auditLogSchema.index({ targetType: 1, targetId: 1, timestamp: -1 });
 
 module.exports = mongoose.model("AuditLog", auditLogSchema);

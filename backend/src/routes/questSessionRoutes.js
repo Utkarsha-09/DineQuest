@@ -7,6 +7,8 @@ const {
   generateVerificationToken,
   cancelQuestSession,
   getActiveQuestSessions,
+  verifySessionLocation,
+  verifySessionEventCode,
 } = require("../controllers/questSessionController");
 
 const {
@@ -46,6 +48,30 @@ router.post(
   validateObjectId("sessionId"),
   protect,
   cancelQuestSession
+);
+
+// Verify via GPS location (LOCATION verificationType)
+router.post(
+  "/:sessionId/verify-location",
+  validateObjectId("sessionId"),
+  protect,
+  verifySessionLocation
+);
+
+// Verify via event passcode (EVENT_CODE verificationType)
+router.post(
+  "/:sessionId/verify-event-code",
+  validateObjectId("sessionId"),
+  protect,
+  verifySessionEventCode
+);
+
+// Backward-compatibility alias
+router.post(
+  "/:sessionId/verify-passcode",
+  validateObjectId("sessionId"),
+  protect,
+  verifySessionEventCode
 );
 
 module.exports = router;
