@@ -77,20 +77,22 @@ export default function QuestDetailsScreen() {
 
   const [hasBookable, setHasBookable] = useState(false);
   const [resolvedExperienceId, setResolvedExperienceId] = useState<string | undefined>(experienceId);
+  const [questData, setQuestData] = useState<any>(null);
 
   useEffect(() => {
     let isMounted = true;
 
-    async function checkExperienceBookable() {
+    async function loadQuestAndActivities() {
       try {
         let expId = experienceId;
-        if (!expId && questId) {
+        if (questId) {
           const qRes = await apiRequest(`/api/quests/${questId}`);
-          if (qRes?.quest?.experience) {
-            expId = typeof qRes.quest.experience === "object"
-              ? String(qRes.quest.experience._id)
-              : String(qRes.quest.experience);
-            if (isMounted && expId) {
+          if (qRes?.quest && isMounted) {
+            setQuestData(qRes.quest);
+            if (qRes.quest.experience) {
+              expId = typeof qRes.quest.experience === "object"
+                ? String(qRes.quest.experience._id)
+                : String(qRes.quest.experience);
               setResolvedExperienceId(expId);
             }
           }
@@ -112,12 +114,19 @@ export default function QuestDetailsScreen() {
       }
     }
 
-    checkExperienceBookable();
+    loadQuestAndActivities();
 
     return () => {
       isMounted = false;
     };
   }, [experienceId, questId]);
+
+  const isLocationQuest =
+    questData?.verificationType === "LOCATION" ||
+    questCategory.toLowerCase().includes("outdoor") ||
+    questCategory.toLowerCase().includes("sport") ||
+    questCategory.toLowerCase().includes("culture");
+  const checkInRadius = questData?.checkInRadiusMeters || 100;
 
   const getCompellingDescription = () => {
     if (description && description.trim().length > 0) {
@@ -215,6 +224,10 @@ export default function QuestDetailsScreen() {
           address: venueAddress,
           city: venueCity,
           difficulty: questDifficulty,
+          verificationType: isLocationQuest ? "LOCATION" : "PARTNER_DYNAMIC",
+          checkInRadiusMeters: String(checkInRadius),
+          targetLatitude: String(questData?.experience?.latitude || ""),
+          targetLongitude: String(questData?.experience?.longitude || ""),
         },
       });
     } catch (error) {
@@ -291,6 +304,15 @@ export default function QuestDetailsScreen() {
               {venueAddress}, {venueCity}
             </Text>
           </View>
+
+          {isLocationQuest && (
+            <View style={styles.gpsBadge}>
+              <Ionicons name="navigate-circle" size={15} color="#22C55E" />
+              <Text style={styles.gpsBadgeText}>
+                GPS Check-In • Within {checkInRadius}m of landmark
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* ===================================================
@@ -339,13 +361,17 @@ export default function QuestDetailsScreen() {
 
             {/* Step 3 */}
             <View style={styles.stepItem}>
-              <View style={styles.stepNumberCircle}>
-                <Text style={styles.stepNumberText}>3</Text>
+              <View style={[styles.stepNumberCircle, isLocationQuest && styles.stepNumberCircleGps]}>
+                <Text style={[styles.stepNumberText, isLocationQuest && styles.stepNumberTextGps]}>3</Text>
               </View>
               <View style={styles.stepDetails}>
-                <Text style={styles.stepTitle}>Scan to Complete</Text>
+                <Text style={styles.stepTitle}>
+                  {isLocationQuest ? "GPS Check-In to Complete" : "Scan to Complete"}
+                </Text>
                 <Text style={styles.stepBody}>
-                  Locate the DineQuest QR stand at the venue to check in and earn +{questXP} XP.
+                  {isLocationQuest
+                    ? `Arrive within ${checkInRadius}m of ${venueTitle} and tap Check In on your device to claim +${questXP} XP.`
+                    : `Locate the DineQuest QR stand at the venue to check in and earn +${questXP} XP.`}
                 </Text>
               </View>
             </View>
@@ -548,9 +574,34 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 1,
   },
+  stepNumberCircleGps: {
+    backgroundColor: "rgba(34, 197, 94, 0.12)",
+    borderColor: "#22C55E",
+  },
   stepNumberText: {
     color: Colors.accentPrimary,
     fontSize: Typography.sizes.bodySm,
+    fontWeight: Typography.weights.bold,
+  },
+  stepNumberTextGps: {
+    color: "#22C55E",
+  },
+  gpsBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "rgba(34, 197, 94, 0.12)",
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(34, 197, 94, 0.3)",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 5,
+    borderRadius: Radii.sm,
+    marginTop: Spacing.xs,
+    alignSelf: "flex-start",
+  },
+  gpsBadgeText: {
+    color: "#22C55E",
+    fontSize: Typography.sizes.meta,
     fontWeight: Typography.weights.bold,
   },
   stepDetails: {

@@ -23,6 +23,15 @@ const {
 } = require("../controllers/adminSponsoredController");
 
 const {
+  createOutdoorQuest,
+  getAdminQuests,
+  getAdminQuestById,
+  updateAdminQuest,
+  toggleAdminQuestStatus,
+  deleteAdminQuest,
+} = require("../controllers/adminQuestController");
+
+const {
   authenticate,
   requireRole,
   validateObjectId,
@@ -117,5 +126,27 @@ router.delete(
 
 // Manual trigger for expiry sweeper
 router.post("/sponsored-events/sweep-expired", sweepExpiredSponsoredEvents);
+
+// ======================================================
+// OUTDOOR & PLATFORM QUESTS ROUTES (ADMIN)
+// ======================================================
+
+// List all admin/outdoor quests
+router.get("/quests", getAdminQuests);
+
+// Create outdoor quest
+router.post("/quests/outdoor", createOutdoorQuest);
+
+// Get single admin quest detail
+router.get("/quests/:id", validateObjectId("id"), getAdminQuestById);
+
+// Update admin quest
+router.put("/quests/:id", validateObjectId("id"), updateAdminQuest);
+
+// Toggle publish/pause status
+router.patch("/quests/:id/status", validateObjectId("id"), toggleAdminQuestStatus);
+
+// Soft-delete admin quest
+router.delete("/quests/:id", validateObjectId("id"), deleteAdminQuest);
 
 module.exports = router;

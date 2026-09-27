@@ -155,5 +155,6 @@ experienceSchema.index({ isActive: 1, createdAt: -1 });
 experienceSchema.index({ partner: 1, isActive: 1 });
 experienceSchema.index({ city: 1, isActive: 1 });
 experienceSchema.index({ isTemporary: 1, expiresAt: 1 });
+experienceSchema.index({ category: 1, isActive: 1 });
 
 module.exports = mongoose.model("Experience", experienceSchema);

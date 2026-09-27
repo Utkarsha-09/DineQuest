@@ -495,10 +495,44 @@ const verifySessionLocation = async (req, res, next) => {
   try {
     const sessionId = req.params.sessionId || req.params.id;
     const userId = req.user._id;
-    const { latitude, longitude } = req.body;
+    const { latitude, longitude, clientTimestamp } = req.body;
 
     if (latitude == null || longitude == null) {
       return res.status(400).json({ message: "latitude and longitude are required" });
+    }
+
+    const numLat = Number(latitude);
+    const numLng = Number(longitude);
+    if (
+      !Number.isFinite(numLat) ||
+      !Number.isFinite(numLng) ||
+      numLat < -90 ||
+      numLat > 90 ||
+      numLng < -180 ||
+      numLng > 180
+    ) {
+      return res.status(400).json({
+        message: "Invalid coordinates. Latitude must be between -90 and 90, longitude between -180 and 180",
+      });
+    }
+
+    // Optional client timestamp freshness validation
+    if (clientTimestamp != null) {
+      const clientTime = new Date(clientTimestamp).getTime();
+      if (Number.isNaN(clientTime)) {
+        return res.status(400).json({ message: "Invalid clientTimestamp" });
+      }
+      const nowMs = Date.now();
+      if (nowMs - clientTime > 120 * 1000) {
+        return res.status(400).json({
+          message: "Location timestamp is too old. Please provide a fresh location reading.",
+        });
+      }
+      if (clientTime - nowMs > 60 * 1000) {
+        return res.status(400).json({
+          message: "Location timestamp cannot be in the future.",
+        });
+      }
     }
 
     const session = await QuestSession.findOne({ _id: sessionId, user: userId, status: "ACTIVE" });
@@ -519,10 +553,10 @@ const verifySessionLocation = async (req, res, next) => {
       return res.status(400).json({ message: "This quest does not use location verification" });
     }
     if (quest.startDate && new Date(quest.startDate) > new Date()) {
-      return res.status(400).json({ message: "This event has not started yet" });
+      return res.status(400).json({ message: "This quest has not started yet" });
     }
     if (quest.endDate && new Date(quest.endDate) <= new Date()) {
-      return res.status(400).json({ message: "This sponsored event has expired" });
+      return res.status(400).json({ message: "This quest has expired" });
     }
 
     const exp = quest.experience;
@@ -530,11 +564,11 @@ const verifySessionLocation = async (req, res, next) => {
       return res.status(400).json({ message: "Experience location not configured" });
     }
     if (exp.expiresAt && new Date(exp.expiresAt) <= new Date()) {
-      return res.status(400).json({ message: "This event venue/experience has expired" });
+      return res.status(400).json({ message: "This quest location/experience has expired" });
     }
 
-    const radiusMeters = quest.checkInRadiusMeters || 100;
-    const distanceMeters = haversineDistanceMeters(latitude, longitude, exp.latitude, exp.longitude);
+    const radiusMeters = Math.max(10, Math.min(2000, Number(quest.checkInRadiusMeters) || 100));
+    const distanceMeters = haversineDistanceMeters(numLat, numLng, exp.latitude, exp.longitude);
 
     if (distanceMeters > radiusMeters) {
       return res.status(400).json({

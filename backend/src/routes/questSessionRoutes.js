@@ -16,6 +16,8 @@ const {
   validateObjectId,
 } = require("../middleware/authMiddleware");
 
+const { verificationLimiter } = require("../middleware/rateLimiter");
+
 // ======================================================
 // USER QUEST SESSION ROUTES (EXPLORER AUTHENTICATED)
 // ======================================================
@@ -39,6 +41,7 @@ router.post(
   "/:sessionId/verification-token",
   validateObjectId("sessionId"),
   protect,
+  verificationLimiter,
   generateVerificationToken
 );
 
@@ -55,6 +58,7 @@ router.post(
   "/:sessionId/verify-location",
   validateObjectId("sessionId"),
   protect,
+  verificationLimiter,
   verifySessionLocation
 );
 
@@ -63,6 +67,7 @@ router.post(
   "/:sessionId/verify-event-code",
   validateObjectId("sessionId"),
   protect,
+  verificationLimiter,
   verifySessionEventCode
 );
 

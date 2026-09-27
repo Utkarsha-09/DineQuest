@@ -8,6 +8,7 @@ import {
   LogOut,
   SlidersHorizontal,
   Sparkles,
+  Compass,
 } from "lucide-react";
 
 export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -25,6 +26,7 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     { label: "Partner Applications", path: "/partners", icon: Store },
     { label: "Active Venues", path: "/partners?status=APPROVED", icon: ShieldCheck },
     { label: "Sponsored Events", path: "/sponsored-events", icon: Sparkles },
+    { label: "Outdoor Quests", path: "/outdoor-quests", icon: Compass },
   ];
 
   return (

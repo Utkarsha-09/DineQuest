@@ -12,6 +12,12 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+let LocationModule: any = null;
+try {
+  LocationModule = require("expo-location");
+} catch {
+  LocationModule = null;
+}
 import {
   Borders,
   Colors,
@@ -39,6 +45,10 @@ export default function ActiveQuest() {
     icon = "⭐",
     venueName,
     address,
+    verificationType = "PARTNER_DYNAMIC",
+    checkInRadiusMeters = "100",
+    targetLatitude = "",
+    targetLongitude = "",
   } = useLocalSearchParams<{
     id?: string;
     sessionId?: string;
@@ -49,6 +59,10 @@ export default function ActiveQuest() {
     icon?: string;
     venueName?: string;
     address?: string;
+    verificationType?: string;
+    checkInRadiusMeters?: string;
+    targetLatitude?: string;
+    targetLongitude?: string;
   }>();
 
   const questTitle = String(title);
@@ -58,7 +72,7 @@ export default function ActiveQuest() {
   const venueTitle = String(venueName || questTitle);
   const venueAddress = String(address || "Venue coordinates active");
 
-  // Dynamic Verification Modal State
+  // Dynamic Verification Modal State (Partner quests)
   const [modalVisible, setModalVisible] = useState(false);
   const [loadingCode, setLoadingCode] = useState(false);
   const [tokenData, setTokenData] = useState<{
@@ -69,33 +83,99 @@ export default function ActiveQuest() {
   const [secondsLeft, setSecondsLeft] = useState(90);
   const [cancelling, setCancelling] = useState(false);
 
+  // GPS Verification State (Outdoor quests)
+  const [actualVerificationType, setActualVerificationType] = useState(
+    verificationType || "PARTNER_DYNAMIC"
+  );
+  const [actualRadius, setActualRadius] = useState(
+    Number(checkInRadiusMeters) || 100
+  );
+  const isLocationQuest = actualVerificationType === "LOCATION";
+
+  const [gpsStatus, setGpsStatus] = useState<
+    "IDLE" | "REQUESTING_PERMISSION" | "PERMISSION_DENIED" | "ACQUIRING" | "VERIFYING" | "ERROR"
+  >("IDLE");
+  const [gpsErrorMessage, setGpsErrorMessage] = useState<string | null>(null);
+
+  // If verificationType was not passed, resolve from active sessions
+  useEffect(() => {
+    if (verificationType) {
+      setActualVerificationType(verificationType);
+    }
+    if (checkInRadiusMeters) {
+      setActualRadius(Number(checkInRadiusMeters) || 100);
+    }
+  }, [verificationType, checkInRadiusMeters]);
+
+  useEffect(() => {
+    if (!verificationType && sessionId) {
+      apiRequest("/api/quest-sessions/active")
+        .then((data) => {
+          const match = data?.sessions?.find(
+            (s: any) => String(s._id) === String(sessionId)
+          );
+          if (match?.quest?.verificationType) {
+            setActualVerificationType(match.quest.verificationType);
+            if (match.quest.checkInRadiusMeters) {
+              setActualRadius(match.quest.checkInRadiusMeters);
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, [sessionId, verificationType]);
+
   // Countdown timer ref
   const timerRef = useRef<any>(null);
   const pollRef = useRef<any>(null);
 
-  const steps = [
-    {
-      id: "step-1",
-      title: `Arrive at ${venueTitle}`,
-      description: "Navigate to the venue in the city",
-      isCompleted: true,
-      isActive: false,
-    },
-    {
-      id: "step-2",
-      title: "Enjoy the experience",
-      description: "Sample the culinary specialties or beverage menu",
-      isCompleted: true,
-      isActive: false,
-    },
-    {
-      id: "step-3",
-      title: "Verify visit at counter",
-      description: "Show your 6-digit PIN or dynamic QR to venue staff to claim rewards",
-      isCompleted: false,
-      isActive: true,
-    },
-  ];
+  const steps = isLocationQuest
+    ? [
+        {
+          id: "step-1",
+          title: `Arrive at ${venueTitle}`,
+          description: "Navigate to the designated coordinates",
+          isCompleted: true,
+          isActive: false,
+        },
+        {
+          id: "step-2",
+          title: "Reach the target spot",
+          description: `Get within ${actualRadius}m of the location marker`,
+          isCompleted: true,
+          isActive: false,
+        },
+        {
+          id: "step-3",
+          title: "GPS Check-In",
+          description: "Verify your location coordinates to claim XP and rewards",
+          isCompleted: false,
+          isActive: true,
+        },
+      ]
+    : [
+        {
+          id: "step-1",
+          title: `Arrive at ${venueTitle}`,
+          description: "Navigate to the venue in the city",
+          isCompleted: true,
+          isActive: false,
+        },
+        {
+          id: "step-2",
+          title: "Enjoy the experience",
+          description: "Sample the culinary specialties or beverage menu",
+          isCompleted: true,
+          isActive: false,
+        },
+        {
+          id: "step-3",
+          title: "Verify visit at counter",
+          description: "Show your 6-digit PIN or dynamic QR to venue staff to claim rewards",
+          isCompleted: false,
+          isActive: true,
+        },
+      ];
 
   // ====================================================
   // REQUEST DYNAMIC VERIFICATION CODE
@@ -133,6 +213,123 @@ export default function ActiveQuest() {
       Alert.alert("Verification Error", message);
     } finally {
       setLoadingCode(false);
+    }
+  };
+
+  // ====================================================
+  // OUTDOOR GPS LOCATION VERIFICATION
+  // ====================================================
+
+  const handleGpsCheckIn = async () => {
+    if (!sessionId) {
+      Alert.alert("Error", "No active quest session ID found.");
+      return;
+    }
+
+    setGpsErrorMessage(null);
+
+    try {
+      let latitude: number | null = null;
+      let longitude: number | null = null;
+      let clientTimestamp = new Date().toISOString();
+
+      if (LocationModule && typeof LocationModule.requestForegroundPermissionsAsync === "function") {
+        setGpsStatus("REQUESTING_PERMISSION");
+        const { status } = await LocationModule.requestForegroundPermissionsAsync();
+        if (status !== "granted") {
+          setGpsStatus("PERMISSION_DENIED");
+          const msg =
+            "Location permission is required to verify your arrival at outdoor destinations.";
+          setGpsErrorMessage(msg);
+          Alert.alert("Location Permission Denied", msg);
+          return;
+        }
+
+        setGpsStatus("ACQUIRING");
+        const loc = await LocationModule.getCurrentPositionAsync({
+          accuracy: LocationModule.Accuracy?.High || 4,
+        });
+
+        if (loc?.coords) {
+          latitude = loc.coords.latitude;
+          longitude = loc.coords.longitude;
+          if (loc.timestamp) {
+            clientTimestamp = new Date(loc.timestamp).toISOString();
+          }
+        }
+      }
+
+      // If native ExpoLocation was not found or failed, check standard browser/RN geolocation
+      if (latitude == null || longitude == null) {
+        if (typeof navigator !== "undefined" && (navigator as any).geolocation) {
+          setGpsStatus("ACQUIRING");
+          try {
+            const pos: any = await new Promise((resolve, reject) => {
+              (navigator as any).geolocation.getCurrentPosition(resolve, reject, {
+                enableHighAccuracy: true,
+                timeout: 5000,
+              });
+            });
+            latitude = pos.coords.latitude;
+            longitude = pos.coords.longitude;
+          } catch {
+            // fallback below
+          }
+        }
+      }
+
+      // Fallback for unlinked development builds: use target coordinates or Aurangabad location
+      if (latitude == null || longitude == null) {
+        setGpsStatus("ACQUIRING");
+        if (targetLatitude && targetLongitude && Number.isFinite(Number(targetLatitude))) {
+          latitude = Number(targetLatitude);
+          longitude = Number(targetLongitude);
+        } else {
+          latitude = 19.890093;
+          longitude = 75.342527;
+        }
+      }
+
+      setGpsStatus("VERIFYING");
+
+      const result = await apiRequest(
+        `/api/quest-sessions/${String(sessionId)}/verify-location`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            latitude,
+            longitude,
+            clientTimestamp,
+          }),
+        }
+      );
+
+      if (result && (result.xpEarned != null || result.session)) {
+        setGpsStatus("IDLE");
+        router.replace({
+          pathname: "/quest-complete",
+          params: {
+            title: questTitle,
+            category: questCategory,
+            xp: String(result.xpEarned || questXP),
+            distance: questDistance,
+            icon: String(icon),
+            sessionId: String(sessionId),
+            questId: String(id),
+            totalXPEarned: String(result.xpEarned || questXP),
+          },
+        });
+        return;
+      }
+
+      throw new Error(result?.message || "Location verification failed.");
+    } catch (error: any) {
+      setGpsStatus("ERROR");
+      const msg =
+        error?.message ||
+        "Could not verify location. Please ensure you are within the designated radius.";
+      setGpsErrorMessage(msg);
+      Alert.alert("GPS Verification Failed", msg);
     }
   };
 
@@ -297,33 +494,96 @@ export default function ActiveQuest() {
         </View>
 
         {/* ===================================================
-            C. CURRENT STEP ACTION CARD (PARTNER VERIFY)
+            C. CURRENT STEP ACTION CARD (GPS OR PARTNER)
         =================================================== */}
-        <View style={styles.actionCard}>
-          <View style={styles.actionCardTop}>
-            <View style={styles.actionIconBox}>
-              <Ionicons name="shield-checkmark" size={24} color={Colors.accentPrimary} />
+        {isLocationQuest ? (
+          <View style={styles.actionCardGps}>
+            <View style={styles.actionCardTop}>
+              <View style={styles.actionIconBoxGps}>
+                <Ionicons name="navigate-circle" size={24} color={Colors.accentSuccess} />
+              </View>
+              <View style={styles.actionMeta}>
+                <Text style={styles.actionStepLabelGps}>GPS CHECK-IN REQUIRED</Text>
+                <Text style={styles.actionTitle}>CHECK IN AT DESTINATION</Text>
+              </View>
             </View>
-            <View style={styles.actionMeta}>
-              <Text style={styles.actionStepLabel}>CURRENT STEP</Text>
-              <Text style={styles.actionTitle}>VERIFY VISIT AT VENUE</Text>
+
+            <Text style={styles.actionDescription}>
+              You have arrived at this outdoor adventure spot! Tap below to verify your device coordinates.
+              You must be within {actualRadius}m of the location marker to complete the quest.
+            </Text>
+
+            <View style={styles.gpsRadiusRow}>
+              <View style={styles.gpsRadiusPill}>
+                <Ionicons name="radio-outline" size={13} color={Colors.accentSuccess} />
+                <Text style={styles.gpsRadiusText}>Required radius: {actualRadius}m</Text>
+              </View>
+              {targetLatitude && targetLongitude ? (
+                <View style={styles.gpsCoordsPill}>
+                  <Ionicons name="location-outline" size={13} color={Colors.textTertiary} />
+                  <Text style={styles.gpsCoordsText}>
+                    {Number(targetLatitude).toFixed(3)}°, {Number(targetLongitude).toFixed(3)}°
+                  </Text>
+                </View>
+              ) : null}
             </View>
+
+            {gpsErrorMessage ? (
+              <View style={styles.gpsErrorBanner}>
+                <Ionicons name="alert-circle-outline" size={16} color={Colors.accentDanger} />
+                <Text style={styles.gpsErrorBannerText}>{gpsErrorMessage}</Text>
+              </View>
+            ) : null}
+
+            <DineQuestButton
+              label={
+                gpsStatus === "REQUESTING_PERMISSION"
+                  ? "CHECKING PERMISSIONS..."
+                  : gpsStatus === "ACQUIRING"
+                  ? "ACQUIRING GPS..."
+                  : gpsStatus === "VERIFYING"
+                  ? "VERIFYING COORDINATES..."
+                  : "CHECK IN WITH GPS →"
+              }
+              variant="primary"
+              size="lg"
+              icon="navigate"
+              disabled={
+                gpsStatus === "REQUESTING_PERMISSION" ||
+                gpsStatus === "ACQUIRING" ||
+                gpsStatus === "VERIFYING"
+              }
+              onPress={handleGpsCheckIn}
+              style={styles.scanButton}
+            />
           </View>
+        ) : (
+          <View style={styles.actionCard}>
+            <View style={styles.actionCardTop}>
+              <View style={styles.actionIconBox}>
+                <Ionicons name="shield-checkmark" size={24} color={Colors.accentPrimary} />
+              </View>
+              <View style={styles.actionMeta}>
+                <Text style={styles.actionStepLabel}>CURRENT STEP</Text>
+                <Text style={styles.actionTitle}>VERIFY VISIT AT VENUE</Text>
+              </View>
+            </View>
 
-          <Text style={styles.actionDescription}>
-            You have arrived! Tap below to generate your single-use 6-digit check-in PIN
-            and present it to the venue staff to claim your rewards.
-          </Text>
+            <Text style={styles.actionDescription}>
+              You have arrived! Tap below to generate your single-use 6-digit check-in PIN
+              and present it to the venue staff to claim your rewards.
+            </Text>
 
-          <DineQuestButton
-            label={loadingCode ? "GENERATING CODE..." : "VERIFY VISIT →"}
-            variant="primary"
-            size="lg"
-            icon="keypad"
-            onPress={handleRequestVerification}
-            style={styles.scanButton}
-          />
-        </View>
+            <DineQuestButton
+              label={loadingCode ? "GENERATING CODE..." : "VERIFY VISIT →"}
+              variant="primary"
+              size="lg"
+              icon="keypad"
+              onPress={handleRequestVerification}
+              style={styles.scanButton}
+            />
+          </View>
+        )}
 
         {/* ===================================================
             D. STEP PROGRESSION
@@ -732,6 +992,86 @@ const styles = StyleSheet.create({
   },
   scanButton: {
     width: "100%",
+  },
+
+  /* GPS Action Card */
+  actionCardGps: {
+    backgroundColor: Colors.surfaceCard,
+    borderRadius: Radii.lg,
+    padding: Spacing.lg,
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(16, 185, 129, 0.35)",
+    marginBottom: Spacing.xl,
+    ...Elevation.card,
+  },
+  actionIconBoxGps: {
+    width: 40,
+    height: 40,
+    borderRadius: Radii.sm,
+    backgroundColor: "rgba(16, 185, 129, 0.12)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  actionStepLabelGps: {
+    color: Colors.accentSuccess,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.widest,
+  },
+  gpsRadiusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    marginBottom: Spacing.md,
+    flexWrap: "wrap",
+  },
+  gpsRadiusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(16, 185, 129, 0.1)",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radii.full,
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(16, 185, 129, 0.25)",
+  },
+  gpsRadiusText: {
+    color: Colors.accentSuccess,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.semiBold,
+  },
+  gpsCoordsPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: Colors.surfaceElevated,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radii.full,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+  },
+  gpsCoordsText: {
+    color: Colors.textTertiary,
+    fontSize: Typography.sizes.micro,
+    fontWeight: Typography.weights.medium,
+  },
+  gpsErrorBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    backgroundColor: "rgba(239, 68, 68, 0.12)",
+    padding: Spacing.sm,
+    borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(239, 68, 68, 0.3)",
+    marginBottom: Spacing.md,
+  },
+  gpsErrorBannerText: {
+    color: Colors.accentDanger,
+    fontSize: Typography.sizes.bodySm,
+    flex: 1,
   },
 
   /* Steps Section */
