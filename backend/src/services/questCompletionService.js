@@ -50,7 +50,7 @@ const completeQuestAtomic = async ({
     const sessionDoc = await QuestSession.findById(sessionId)
       .populate("quest")
       .populate("experience")
-      .populate("user", "name city xp level adventureScore badges")
+      .populate("user", "name city xp level adventureScore badges currentStreak bestStreak lastActiveDate")
       .session(dbSession);
 
     if (!sessionDoc) {
@@ -241,11 +241,51 @@ const completeQuestAtomic = async ({
       }
     }
 
-    // 10. Atomically update User XP and AdventureScore using $inc
+    // 10. Calculate server-authoritative daily streak (deterministic UTC calendar date)
+    const todayUTC = now.toISOString().slice(0, 10);
+    const userDoc = sessionDoc.user;
+
+    let newStreak = 1;
+    let streakIncremented = true;
+
+    if (
+      userDoc.lastActiveDate &&
+      typeof userDoc.currentStreak === "number" &&
+      userDoc.currentStreak > 0
+    ) {
+      const lastDate = new Date(userDoc.lastActiveDate + "T00:00:00.000Z");
+      const currentDate = new Date(todayUTC + "T00:00:00.000Z");
+      const diffMs = currentDate.getTime() - lastDate.getTime();
+      const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+      if (diffDays === 0) {
+        // Same UTC calendar day: maintain existing streak
+        newStreak = userDoc.currentStreak;
+        streakIncremented = false;
+      } else if (diffDays === 1) {
+        // Consecutive UTC calendar day: increment streak
+        newStreak = userDoc.currentStreak + 1;
+        streakIncremented = true;
+      } else {
+        // Gap > 1 day or clock skew: streak resets to 1
+        newStreak = 1;
+        streakIncremented = true;
+      }
+    }
+
+    const previousBest = typeof userDoc.bestStreak === "number" ? userDoc.bestStreak : 0;
+    const newBestStreak = Math.max(previousBest, newStreak);
+
+    // 11. Atomically update User XP, AdventureScore, badges, and streaks
     const updateOps = {
       $inc: {
         xp: totalRewardXP,
         adventureScore: sessionDoc.quest.xpReward,
+      },
+      $set: {
+        currentStreak: newStreak,
+        bestStreak: newBestStreak,
+        lastActiveDate: todayUTC,
       },
     };
 
@@ -261,7 +301,7 @@ const completeQuestAtomic = async ({
       { session: dbSession, returnDocument: "after" }
     );
 
-    // 11. Calculate & update level deterministically
+    // 12. Calculate & update level deterministically
     const calculatedLevel = Math.floor(updatedUser.xp / 500) + 1;
     if (updatedUser.level !== calculatedLevel) {
       await User.findByIdAndUpdate(
@@ -272,11 +312,18 @@ const completeQuestAtomic = async ({
       updatedUser.level = calculatedLevel;
     }
 
-    // 12. Commit ACID Transaction
+    // 13. Commit ACID Transaction
     await dbSession.commitTransaction();
 
+    const streakData = {
+      currentStreak: updatedUser.currentStreak,
+      bestStreak: updatedUser.bestStreak,
+      lastActiveDate: updatedUser.lastActiveDate,
+      streakIncremented,
+    };
+
     // ==================================================
-    // 13. REAL-TIME PRIVACY SANITIZED SOCKET BROADCASTS
+    // 14. REAL-TIME PRIVACY SANITIZED SOCKET BROADCASTS
     // ==================================================
 
     if (io) {
@@ -308,6 +355,7 @@ const completeQuestAtomic = async ({
             level: updatedUser.level,
             adventureScore: updatedUser.adventureScore,
           },
+          streak: streakData,
         });
         console.log(`quest:completed emitted to ${partnerRoom} (sanitized, zero email PII) ⚡`);
       }
@@ -334,6 +382,7 @@ const completeQuestAtomic = async ({
           level: updatedUser.level,
           adventureScore: updatedUser.adventureScore,
         },
+        streak: streakData,
         achievements: {
           completedQuestCount,
           badgesAwarded: awardedBadges,
@@ -361,6 +410,7 @@ const completeQuestAtomic = async ({
         level: updatedUser.level,
         adventureScore: updatedUser.adventureScore,
       },
+      streak: streakData,
       achievements: {
         completedQuestCount,
         badgesAwarded: awardedBadges,

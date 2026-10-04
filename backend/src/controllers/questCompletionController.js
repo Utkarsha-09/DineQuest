@@ -66,6 +66,7 @@ const verifyQuestByPartner = async (req, res, next) => {
       reward: result.reward,
       achievements: result.achievements,
       completion: result.completion,
+      streak: result.streak,
     });
   } catch (error) {
     if (error instanceof InvalidVerificationCodeError) {

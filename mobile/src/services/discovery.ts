@@ -35,6 +35,7 @@ export interface DiscoveryItem {
   isSponsored: boolean;
   sponsorName: string;
   isBookable: boolean;
+  isCompleted?: boolean;
   bookingActivityId: string | null;
   questId: string | null;
   experienceId: string;

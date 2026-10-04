@@ -129,6 +129,24 @@ const userSchema = new mongoose.Schema(
         ref: "Badge",
       },
     ],
+
+    currentStreak: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    bestStreak: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    lastActiveDate: {
+      type: String,
+      default: null,
+      trim: true,
+    },
   },
   {
     timestamps: true,
@@ -140,6 +158,7 @@ userSchema.index({ username: 1 }, { unique: true, sparse: true });
 userSchema.index({ publicId: 1 }, { unique: true, sparse: true });
 userSchema.index({ adventureScore: -1, xp: -1, createdAt: 1 });
 userSchema.index({ city: 1, adventureScore: -1, xp: -1, createdAt: 1 });
+userSchema.index({ currentStreak: -1 });
 userSchema.index({ isTestUser: 1 });
 userSchema.index({ role: 1 });
 

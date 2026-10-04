@@ -88,6 +88,9 @@ export default function QuestComplete() {
     level: paramLevel,
     adventureScore: paramAdventureScore,
     totalXPEarned: paramTotalXPEarned,
+    streak: paramStreak,
+    currentStreak: paramCurrentStreak,
+    bestStreak: paramBestStreak,
   } = useLocalSearchParams<{
     title?: string;
     category?: string;
@@ -100,6 +103,9 @@ export default function QuestComplete() {
     level?: string;
     adventureScore?: string;
     totalXPEarned?: string;
+    streak?: string;
+    currentStreak?: string;
+    bestStreak?: string;
   }>();
 
   const [rewardSaved, setRewardSaved] = useState(false);
@@ -317,44 +323,30 @@ export default function QuestComplete() {
 
         /*
          * =========================
-         * UPDATE DAILY STREAK
+         * SERVER-AUTHORITATIVE STREAK
          * =========================
          */
-        const today = getLocalDateString();
-        const yesterday = getYesterdayDateString();
+        const paramVal = paramStreak || paramCurrentStreak;
+        let authoritativeStreak = 1;
 
-        const savedLastActivity = await AsyncStorage.getItem(
-          LAST_ACTIVITY_DATE_KEY
-        );
-        const savedCurrentStreak = await AsyncStorage.getItem(
-          CURRENT_STREAK_KEY
-        );
-        const savedBestStreak = await AsyncStorage.getItem(BEST_STREAK_KEY);
-
-        const currentStreak = savedCurrentStreak
-          ? Number(savedCurrentStreak)
-          : 0;
-        const bestStreak = savedBestStreak ? Number(savedBestStreak) : 0;
-
-        let newStreak = currentStreak;
-
-        if (!savedLastActivity) {
-          newStreak = 1;
-        } else if (savedLastActivity === today) {
-          newStreak = currentStreak;
-        } else if (savedLastActivity === yesterday) {
-          newStreak = currentStreak + 1;
-        } else {
-          newStreak = 1;
+        if (paramVal && Number(paramVal) > 0) {
+          authoritativeStreak = Number(paramVal);
+        } else if (typeof user?.currentStreak === "number" && user.currentStreak > 0) {
+          authoritativeStreak = user.currentStreak;
         }
 
-        const newBestStreak = Math.max(bestStreak, newStreak);
+        const authoritativeBestStreak =
+          paramBestStreak && Number(paramBestStreak) > 0
+            ? Number(paramBestStreak)
+            : typeof user?.bestStreak === "number"
+            ? Math.max(user.bestStreak, authoritativeStreak)
+            : authoritativeStreak;
 
-        await AsyncStorage.setItem(CURRENT_STREAK_KEY, String(newStreak));
-        await AsyncStorage.setItem(BEST_STREAK_KEY, String(newBestStreak));
-        await AsyncStorage.setItem(LAST_ACTIVITY_DATE_KEY, today);
+        await AsyncStorage.setItem(CURRENT_STREAK_KEY, String(authoritativeStreak));
+        await AsyncStorage.setItem(BEST_STREAK_KEY, String(authoritativeBestStreak));
+        await AsyncStorage.setItem(LAST_ACTIVITY_DATE_KEY, getLocalDateString());
 
-        setStreak(newStreak);
+        setStreak(authoritativeStreak);
 
         /*
          * REFRESH USER CONTEXT WITH SERVER TRUTH
@@ -370,8 +362,8 @@ export default function QuestComplete() {
           earnedXP,
           newTotalXP,
           newQuestCount,
-          newStreak,
-          newBestStreak,
+          authoritativeStreak,
+          authoritativeBestStreak,
         });
 
         setRewardSaved(true);

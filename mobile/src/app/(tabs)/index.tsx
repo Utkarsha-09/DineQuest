@@ -53,7 +53,6 @@ export default function HomeScreen() {
   const router = useRouter();
   const { user, refreshUser } = useUser();
 
-  const [currentStreak, setCurrentStreak] = useState(0);
   const [legacyXP, setLegacyXP] = useState(0);
   const [legacyQuests, setLegacyQuests] = useState(0);
   const [discoveryItems, setDiscoveryItems] = useState<DiscoveryItem[]>([]);
@@ -87,10 +86,9 @@ export default function HomeScreen() {
 
       await refreshUser();
 
-      const [xpVal, questVal, streakVal, discoveryRes] = await Promise.all([
+      const [xpVal, questVal, discoveryRes] = await Promise.all([
         AsyncStorage.getItem("@dinequest_total_xp"),
         AsyncStorage.getItem("@dinequest_completed_quests"),
-        AsyncStorage.getItem("@dinequest_current_streak"),
         fetchDiscoveryFeed({ limit: 15 }).catch((err) => {
           console.warn("Home discovery feed fetch error:", err);
           return null;
@@ -99,7 +97,6 @@ export default function HomeScreen() {
 
       setLegacyXP(xpVal ? Number(xpVal) || 0 : 0);
       setLegacyQuests(questVal ? Number(questVal) || 0 : 0);
-      setCurrentStreak(streakVal ? Number(streakVal) || 0 : 0);
 
       if (discoveryRes && Array.isArray(discoveryRes.items)) {
         setDiscoveryItems(discoveryRes.items);
@@ -125,6 +122,7 @@ export default function HomeScreen() {
   const level = user ? user.level : Math.floor(totalXP / 500) + 1;
   const adventureScore = user ? user.adventureScore : 0;
   const completedQuests = user ? user.completedQuests : legacyQuests;
+  const currentStreak = typeof user?.currentStreak === "number" ? user.currentStreak : 0;
   const explorerName = user?.name || "Explorer";
   const explorerCity = user?.city || "Aurangabad";
 

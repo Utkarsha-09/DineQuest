@@ -33,7 +33,7 @@ import {
 } from "../../components/dinequest";
 import { useScreenTransition } from "../../hooks/useScreenTransition";
 
-import { getStoredUser } from "../../services/user";
+import { fetchUserHistory, getStoredUser } from "../../services/user";
 
 const XP_STORAGE_KEY = "@dinequest_total_xp";
 const QUESTS_STORAGE_KEY = "@dinequest_completed_quests";
@@ -48,6 +48,7 @@ type QuestHistoryItem = {
   xp: number;
   icon: string;
   completedAt: string;
+  experienceName?: string;
 };
 
 export default function ProfileScreen() {
@@ -78,46 +79,69 @@ export default function ProfileScreen() {
       const storedUser = await getStoredUser().catch(() => null);
       const activeUserId = user?.id || storedUser?.id;
 
-      const [
-        savedXP,
-        savedQuestCount,
-        scopedHistoryRaw,
-        savedCurrentStreak,
-        savedBestStreak,
-      ] = await Promise.all([
-        AsyncStorage.getItem(XP_STORAGE_KEY),
-        AsyncStorage.getItem(QUESTS_STORAGE_KEY),
-        activeUserId
-          ? AsyncStorage.getItem(`@dinequest_quest_history_${activeUserId}`)
-          : Promise.resolve(null),
+      // 1. Authoritative server streak (fallback to storage if offline)
+      const [savedCurrentStreak, savedBestStreak] = await Promise.all([
         AsyncStorage.getItem(CURRENT_STREAK_KEY),
         AsyncStorage.getItem(BEST_STREAK_KEY),
       ]);
 
-      setFallbackXP(savedXP ? Number(savedXP) : 0);
-      setFallbackQuests(savedQuestCount ? Number(savedQuestCount) : 0);
-      setCurrentStreak(savedCurrentStreak ? Number(savedCurrentStreak) : 0);
-      setBestStreak(savedBestStreak ? Number(savedBestStreak) : 0);
+      const authoritativeStreak =
+        typeof user?.currentStreak === "number"
+          ? user.currentStreak
+          : savedCurrentStreak
+          ? Number(savedCurrentStreak)
+          : 0;
 
+      const authoritativeBestStreak =
+        typeof user?.bestStreak === "number"
+          ? user.bestStreak
+          : savedBestStreak
+          ? Number(savedBestStreak)
+          : 0;
+
+      setCurrentStreak(authoritativeStreak);
+      setBestStreak(authoritativeBestStreak);
+
+      // 2. Fetch authoritative Travel Journal from server
       let parsedHistory: QuestHistoryItem[] = [];
 
-      // Privacy-safe: Read strictly from user-scoped storage key.
-      // If user-scoped history does NOT exist, do NOT migrate or read global legacy history.
-      if (scopedHistoryRaw) {
-        try {
-          const list = JSON.parse(scopedHistoryRaw);
-          if (Array.isArray(list)) {
-            // Deduplicate by quest id, preserving newest completion
-            const seenIds = new Set<string>();
-            for (const item of list) {
-              if (item && item.id && !seenIds.has(item.id)) {
-                seenIds.add(item.id);
-                parsedHistory.push(item);
+      try {
+        const historyRes = await fetchUserHistory(1, 25);
+        if (historyRes && Array.isArray(historyRes.history) && historyRes.history.length > 0) {
+          parsedHistory = historyRes.history.map((entry) => ({
+            id: entry.questId || entry.id,
+            title: entry.title,
+            category: entry.category,
+            xp: entry.xpEarned,
+            icon: entry.icon || "⭐",
+            completedAt: entry.completedAt,
+            experienceName: entry.experienceName,
+          }));
+        }
+      } catch (e) {
+        console.warn("Server travel journal fetch failed, falling back to local cache:", e);
+      }
+
+      // If server returned no records yet or network is down, check local user-scoped storage fallback
+      if (parsedHistory.length === 0 && activeUserId) {
+        const scopedHistoryRaw = await AsyncStorage.getItem(
+          `@dinequest_quest_history_${activeUserId}`
+        );
+        if (scopedHistoryRaw) {
+          try {
+            const list = JSON.parse(scopedHistoryRaw);
+            if (Array.isArray(list)) {
+              const seenIds = new Set<string>();
+              for (const item of list) {
+                if (item && item.id && !seenIds.has(item.id)) {
+                  seenIds.add(item.id);
+                  parsedHistory.push(item);
+                }
               }
             }
+          } catch {
+            parsedHistory = [];
           }
-        } catch {
-          parsedHistory = [];
         }
       }
 
@@ -127,7 +151,7 @@ export default function ProfileScreen() {
     } finally {
       setLoading(false);
     }
-  }, [refreshUser, user?.id]);
+  }, [refreshUser, user?.id, user?.currentStreak, user?.bestStreak]);
 
   useFocusEffect(
     useCallback(() => {
@@ -583,12 +607,12 @@ export default function ProfileScreen() {
                   </View>
                   <Text style={styles.emptyTitle}>
                     {completedQuests > 0
-                      ? "No synced history available yet"
+                      ? "Travel Journal"
                       : "No quests yet"}
                   </Text>
                   <Text style={styles.emptyDescription}>
                     {completedQuests > 0
-                      ? "Your server-verified quest progress is recorded. Local journal details for new adventures completed on this device will appear here."
+                      ? "Your completed city adventures and verified check-ins are recorded on the server."
                       : "Your completed quests will appear here as a travel journal of your city adventures."}
                   </Text>
                 </View>
@@ -606,8 +630,8 @@ export default function ProfileScreen() {
                       </View>
 
                       <View style={styles.historyDetailsCol}>
-                        <Text style={styles.historyCategory}>
-                          {item.category} · Completed
+                        <Text style={styles.historyCategory} numberOfLines={1}>
+                          {item.category} {item.experienceName ? `· ${item.experienceName}` : "· Completed"}
                         </Text>
                         <Text style={styles.historyTitle} numberOfLines={1}>
                           {item.title}

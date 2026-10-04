@@ -180,6 +180,7 @@ export default function ExploreScreen() {
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [selectedItem, setSelectedItem] = useState<DiscoveryItem | null>(null);
   const [searchText, setSearchText] = useState("");
+  const [hideCompleted, setHideCompleted] = useState(false);
   const [items, setItems] = useState<DiscoveryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -300,12 +301,17 @@ export default function ExploreScreen() {
     loadMapItems(false, cat);
   };
 
-  // Filter items in memory for fast text search
+  // Filter items in memory for fast text search and completion status
   const filteredItems = useMemo(() => {
-    const search = searchText.trim().toLowerCase();
-    if (!search) return items;
+    let result = items;
+    if (hideCompleted) {
+      result = result.filter((item) => !item.isCompleted);
+    }
 
-    return items.filter((item) => {
+    const search = searchText.trim().toLowerCase();
+    if (!search) return result;
+
+    return result.filter((item) => {
       return (
         item.title.toLowerCase().includes(search) ||
         item.category.toLowerCase().includes(search) ||
@@ -314,7 +320,7 @@ export default function ExploreScreen() {
         item.description.toLowerCase().includes(search)
       );
     });
-  }, [items, searchText]);
+  }, [items, searchText, hideCompleted]);
 
   // Compute map region: center on user location or first discoverable item
   const mapRegion = useMemo(() => {
@@ -530,6 +536,11 @@ export default function ExploreScreen() {
                 onPress={() => handleSelectCategory(cat)}
               />
             ))}
+            <FilterChip
+              label={hideCompleted ? "UNCOMPLETED ONLY ✓" : "HIDE COMPLETED"}
+              selected={hideCompleted}
+              onPress={() => setHideCompleted((prev) => !prev)}
+            />
           </ScrollView>
         </View>
 
@@ -712,6 +723,7 @@ export default function ExploreScreen() {
                   distance: item.distance || undefined,
                   difficulty: item.difficulty,
                   image: item.image,
+                  isCompleted: item.isCompleted,
                   experienceId: item.experienceId,
                   experienceName: item.venueName,
                 };

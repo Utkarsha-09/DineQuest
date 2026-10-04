@@ -317,6 +317,12 @@ export default function ActiveQuest() {
             sessionId: String(sessionId),
             questId: String(id),
             totalXPEarned: String(result.xpEarned || questXP),
+            totalXP: result.reward?.totalXP != null ? String(result.reward.totalXP) : undefined,
+            level: result.reward?.level != null ? String(result.reward.level) : undefined,
+            adventureScore: result.reward?.adventureScore != null ? String(result.reward.adventureScore) : undefined,
+            streak: result.streak?.currentStreak != null ? String(result.streak.currentStreak) : undefined,
+            currentStreak: result.streak?.currentStreak != null ? String(result.streak.currentStreak) : undefined,
+            bestStreak: result.streak?.bestStreak != null ? String(result.streak.bestStreak) : undefined,
           },
         });
         return;

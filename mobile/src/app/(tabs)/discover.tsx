@@ -294,6 +294,13 @@ export default function DiscoverScreen() {
           <View style={styles.bottomOverlay}>
             {/* Tag / Type Pill Row */}
             <View style={styles.badgeRow}>
+              {item.isCompleted ? (
+                <View style={styles.completedPill}>
+                  <Ionicons name="checkmark-circle" size={11} color={Colors.accentSuccess} />
+                  <Text style={styles.completedPillText}>COMPLETED</Text>
+                </View>
+              ) : null}
+
               <View
                 style={[
                   styles.typePill,
@@ -353,10 +360,10 @@ export default function DiscoverScreen() {
 
             {/* Real World Bridge CTA Button */}
             <DineQuestButton
-              label={item.ctaLabel}
-              variant="primary"
+              label={item.isCompleted ? "COMPLETED ✓" : item.ctaLabel}
+              variant={item.isCompleted ? "secondary" : "primary"}
               size="lg"
-              icon={item.isBookable ? "calendar" : "navigate"}
+              icon={item.isCompleted ? "checkmark-circle" : item.isBookable ? "calendar" : "navigate"}
               onPress={() => handlePrimaryAction(item)}
               style={styles.primaryCta}
             />
@@ -653,6 +660,23 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: Spacing.xs,
     marginBottom: 2,
+  },
+  completedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "rgba(34, 197, 94, 0.15)",
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 2,
+    borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.accentSuccess,
+  },
+  completedPillText: {
+    color: Colors.accentSuccess,
+    fontSize: 9,
+    fontWeight: Typography.weights.black,
+    letterSpacing: 0.5,
   },
   typePill: {
     flexDirection: "row",

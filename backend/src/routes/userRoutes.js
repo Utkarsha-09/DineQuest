@@ -8,11 +8,14 @@ const {
   getLeaderboard,
   getUserProfile,
   getPublicProfile,
+  getUserQuestHistory,
+  getUserCompletedQuestIds,
 } = require("../controllers/userController");
 
 const {
   authenticate,
   optionalAuthenticate,
+  protect,
   validateObjectId,
 } = require("../middleware/authMiddleware");
 
@@ -28,6 +31,12 @@ router.post("/login", authLimiter, loginUser);
 
 // Leaderboard (public read)
 router.get("/leaderboard", getLeaderboard);
+
+// Travel Journal & Completion History (Authenticated Explorer)
+router.get("/me/history", protect, getUserQuestHistory);
+
+// Completed Quest IDs (Authenticated Explorer)
+router.get("/me/completed-ids", protect, getUserCompletedQuestIds);
 
 // Public Explorer Profile (by publicId or @username, optional auth for relationship state)
 router.get("/public/:identifier", optionalAuthenticate, getPublicProfile);

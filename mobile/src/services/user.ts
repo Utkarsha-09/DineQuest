@@ -41,6 +41,9 @@ export type UserProfile = {
   level: number;
   adventureScore: number;
   completedQuests: number;
+  currentStreak?: number;
+  bestStreak?: number;
+  lastActiveDate?: string | null;
   badges: UserBadge[];
   ranking?: UserRanking;
 };
@@ -117,6 +120,15 @@ export const fetchUserProfile = async (
           typeof result.profile.completedQuests === "number"
             ? result.profile.completedQuests
             : 0,
+        currentStreak:
+          typeof result.profile.currentStreak === "number"
+            ? result.profile.currentStreak
+            : 0,
+        bestStreak:
+          typeof result.profile.bestStreak === "number"
+            ? result.profile.bestStreak
+            : 0,
+        lastActiveDate: result.profile.lastActiveDate || null,
         badges: Array.isArray(result.profile.badges)
           ? result.profile.badges
           : [],
@@ -149,6 +161,59 @@ export const fetchLeaderboard = async (
   } catch (error) {
     console.error("Failed to fetch leaderboard:", error);
     return null;
+  }
+};
+
+export type QuestHistoryEntry = {
+  id: string;
+  questId: string;
+  title: string;
+  category: string;
+  experienceName?: string;
+  experienceCity?: string;
+  xpEarned: number;
+  verificationMethod: string;
+  icon?: string;
+  completedAt: string;
+};
+
+export type QuestHistoryResponse = {
+  history: QuestHistoryEntry[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasMore: boolean;
+  };
+};
+
+export const fetchUserHistory = async (
+  page = 1,
+  limit = 20
+): Promise<QuestHistoryResponse | null> => {
+  try {
+    const res = await apiRequest(`/api/users/me/history?page=${page}&limit=${limit}`);
+    if (res && Array.isArray(res.history)) {
+      return res as QuestHistoryResponse;
+    }
+    return null;
+  } catch (error) {
+    console.error("Failed to fetch user quest history:", error);
+    return null;
+  }
+};
+
+export const fetchCompletedQuestIds = async (): Promise<string[]> => {
+  try {
+    const res = await apiRequest("/api/users/me/completed-ids");
+    if (res && Array.isArray(res.completedQuestIds)) {
+      return res.completedQuestIds;
+    }
+    return [];
+  } catch (error) {
+    console.error("Failed to fetch completed quest IDs:", error);
+    return [];
   }
 };
 

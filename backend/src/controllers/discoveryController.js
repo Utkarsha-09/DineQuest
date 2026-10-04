@@ -1,6 +1,21 @@
 const Experience = require("../models/Experience");
 const Quest = require("../models/Quest");
 const BookableActivity = require("../models/BookableActivity");
+const QuestCompletion = require("../models/QuestCompletion");
+
+/**
+ * Returns a Set of completed quest IDs for the authenticated user, or empty Set for anonymous visitors.
+ */
+async function getCompletedQuestIdSet(req) {
+  const userId = req.auth?.id || req.user?._id;
+  if (!userId) return new Set();
+  try {
+    const ids = await QuestCompletion.distinct("quest", { user: userId });
+    return new Set(ids.map((id) => id.toString()));
+  } catch {
+    return new Set();
+  }
+}
 
 // ======================================================
 // CANONICAL CATEGORY TAXONOMY & NORMALIZER
@@ -116,7 +131,7 @@ function formatDistance(distanceKm) {
  * Strictly guarantees sensitive fields (ownerName, email, phone, eventCodeHash,
  * tokenHash, pinHash, passwords, admin IDs) are NEVER exposed.
  */
-function projectDiscoveryItem({ quest, experience, userCoords, bookableActivity }) {
+function projectDiscoveryItem({ quest, experience, userCoords, bookableActivity, isCompleted = false }) {
   if (!experience) return null;
 
   const lat = typeof experience.latitude === "number" ? experience.latitude : null;
@@ -213,6 +228,7 @@ function projectDiscoveryItem({ quest, experience, userCoords, bookableActivity 
     isSponsored,
     sponsorName,
     isBookable: hasBookable,
+    isCompleted: Boolean(isCompleted),
     bookingActivityId: quest?.bookingActivity
       ? String(quest.bookingActivity._id || quest.bookingActivity)
       : bookableActivity
@@ -352,6 +368,8 @@ const getDiscoveryFeed = async (req, res, next) => {
       }
     }
 
+    const completedQuestIdSet = await getCompletedQuestIdSet(req);
+
     // 3. Project all candidate items
     const projectedQuests = validQuests.map((q) =>
       projectDiscoveryItem({
@@ -359,6 +377,7 @@ const getDiscoveryFeed = async (req, res, next) => {
         experience: q.experience,
         userCoords,
         bookableActivity: q.bookingActivity,
+        isCompleted: completedQuestIdSet.has(q._id.toString()),
       })
     );
 
@@ -368,6 +387,7 @@ const getDiscoveryFeed = async (req, res, next) => {
         experience: s.experience,
         userCoords,
         bookableActivity: s.bookableActivity,
+        isCompleted: false,
       })
     );
 
@@ -525,6 +545,8 @@ const getDiscoveryMap = async (req, res, next) => {
       questMap.get(eid).push(q);
     }
 
+    const completedQuestIdSet = await getCompletedQuestIdSet(req);
+
     // 4. Map into discovery items
     const items = [];
     for (const exp of experiences) {
@@ -539,6 +561,7 @@ const getDiscoveryMap = async (req, res, next) => {
               experience: exp,
               userCoords,
               bookableActivity: q.bookingActivity,
+              isCompleted: completedQuestIdSet.has(q._id.toString()),
             })
           );
         }
@@ -550,6 +573,7 @@ const getDiscoveryMap = async (req, res, next) => {
             experience: exp,
             userCoords,
             bookableActivity: null,
+            isCompleted: false,
           })
         );
       }
@@ -693,12 +717,15 @@ const searchDiscovery = async (req, res, next) => {
       );
     }
 
+    const completedQuestIdSet = await getCompletedQuestIdSet(req);
+
     const questItems = validQuests.map((q) =>
       projectDiscoveryItem({
         quest: q,
         experience: q.experience,
         userCoords,
         bookableActivity: q.bookingActivity,
+        isCompleted: completedQuestIdSet.has(q._id.toString()),
       })
     );
 
@@ -708,6 +735,7 @@ const searchDiscovery = async (req, res, next) => {
         experience: e,
         userCoords,
         bookableActivity: null,
+        isCompleted: false,
       })
     );
 

@@ -122,6 +122,9 @@ const createUser = async (req, res, next) => {
         level: user.level,
         adventureScore:
           user.adventureScore,
+        currentStreak: user.currentStreak || 0,
+        bestStreak: user.bestStreak || 0,
+        lastActiveDate: user.lastActiveDate || null,
         followersCount: user.followersCount || 0,
         followingCount: user.followingCount || 0,
         friendsCount: user.friendsCount || 0,
@@ -230,6 +233,9 @@ const loginUser = async (req, res, next) => {
         level: user.level,
         adventureScore:
           user.adventureScore,
+        currentStreak: user.currentStreak || 0,
+        bestStreak: user.bestStreak || 0,
+        lastActiveDate: user.lastActiveDate || null,
         badges: user.badges,
       },
     });
@@ -474,6 +480,9 @@ const getUserProfile = async (
         level: user.level,
         adventureScore:
           user.adventureScore,
+        currentStreak: user.currentStreak || 0,
+        bestStreak: user.bestStreak || 0,
+        lastActiveDate: user.lastActiveDate || null,
         completedQuests:
           completedQuestCount,
         badges: user.badges,
@@ -635,6 +644,8 @@ const getPublicProfile = async (req, res, next) => {
         xp: targetUser.xp,
         level: targetUser.level,
         adventureScore: targetUser.adventureScore,
+        currentStreak: targetUser.currentStreak || 0,
+        bestStreak: targetUser.bestStreak || 0,
         followersCount: targetUser.followersCount || 0,
         followingCount: targetUser.followingCount || 0,
         friendsCount: targetUser.friendsCount || 0,
@@ -653,10 +664,96 @@ const getPublicProfile = async (req, res, next) => {
   }
 };
 
+// ======================================================
+// GET USER QUEST COMPLETION HISTORY (TRAVEL JOURNAL)
+// ======================================================
+
+const getUserQuestHistory = async (req, res, next) => {
+  try {
+    const userId = req.auth?.id || req.user?._id;
+    if (!userId) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
+
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const skip = (page - 1) * limit;
+
+    const [completions, total] = await Promise.all([
+      QuestCompletion.find({ user: userId })
+        .sort({ completedAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .populate("quest", "title category icon description xpReward verificationType")
+        .populate("experience", "name category location imageUrl")
+        .lean(),
+      QuestCompletion.countDocuments({ user: userId }),
+    ]);
+
+    const history = completions.map((record) => {
+      const quest = record.quest || {};
+      const experience = record.experience || {};
+
+      return {
+        id: record._id.toString(),
+        questId: quest._id ? quest._id.toString() : (record.quest ? record.quest.toString() : ""),
+        title: quest.title || "Adventure Quest",
+        category: quest.category || experience.category || "OUTDOORS",
+        experienceName: experience.name || "Outdoor Location",
+        experienceCity: experience.location?.city || "",
+        xpEarned: typeof record.xpEarned === "number" ? record.xpEarned : (quest.xpReward || 0),
+        verificationMethod: record.verificationMethod || "PARTNER_DYNAMIC_QR",
+        icon: quest.icon || "⭐",
+        completedAt: record.completedAt,
+      };
+    });
+
+    const totalPages = Math.ceil(total / limit) || 1;
+
+    res.status(200).json({
+      history,
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages,
+        hasMore: page < totalPages,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// ======================================================
+// GET USER COMPLETED QUEST IDS
+// ======================================================
+
+const getUserCompletedQuestIds = async (req, res, next) => {
+  try {
+    const userId = req.auth?.id || req.user?._id;
+    if (!userId) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
+
+    const completedQuestIds = await QuestCompletion.distinct("quest", {
+      user: userId,
+    });
+
+    res.status(200).json({
+      completedQuestIds: completedQuestIds.map((id) => id.toString()),
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createUser,
   loginUser,
   getLeaderboard,
   getUserProfile,
   getPublicProfile,
+  getUserQuestHistory,
+  getUserCompletedQuestIds,
 };

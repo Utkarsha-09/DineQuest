@@ -594,6 +594,7 @@ const verifySessionLocation = async (req, res, next) => {
       session: completionResult.session,
       reward: completionResult.reward,
       achievements: completionResult.achievements,
+      streak: completionResult.streak,
     });
   } catch (error) {
     if (error.statusCode) {
@@ -671,6 +672,7 @@ const verifySessionEventCode = async (req, res, next) => {
       session: completionResult.session,
       reward: completionResult.reward,
       achievements: completionResult.achievements,
+      streak: completionResult.streak,
     });
   } catch (error) {
     if (error.statusCode) {
