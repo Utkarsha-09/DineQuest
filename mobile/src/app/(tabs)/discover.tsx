@@ -1,5 +1,6 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Dimensions,
   FlatList,
@@ -12,7 +13,7 @@ import {
   ViewToken,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import {
   Borders,
@@ -28,141 +29,30 @@ import {
   PhotoPlate,
 } from "../../components/dinequest";
 import { useScreenTransition } from "../../hooks/useScreenTransition";
+import {
+  DiscoveryItem,
+  fetchDiscoveryFeed,
+} from "../../services/discovery";
 
 const { width: WINDOW_WIDTH, height: WINDOW_HEIGHT } = Dimensions.get("window");
 
-export type DiscoverContentType =
-  | "EXPERIENCE"
-  | "EVENT"
-  | "PROMO"
-  | "COMMUNITY"
-  | "ANNOUNCEMENT";
-
-export interface DiscoverItem {
-  id: string;
-  type: DiscoverContentType;
-  typeLabel: string;
-  typeColor: string;
-  title: string;
-  description: string;
-  venueName: string;
-  venueHandle: string;
-  location: string;
-  distance: string;
-  xpReward: number;
-  badgeName?: string;
-  mediaCategory: string;
-  mediaUri?: string;
-  likesCount: number;
-  isLiked?: boolean;
-  isBookmarked?: boolean;
-  ctaLabel: string;
-  questId?: string;
-  questTitle?: string;
-  category?: string;
-}
-
-const DISCOVER_ITEMS: DiscoverItem[] = [
-  {
-    id: "disc-1",
-    type: "EXPERIENCE",
-    typeLabel: "FEATURED QUEST",
-    typeColor: Colors.accentPrimary,
-    title: "Old Delhi Spice Trail",
-    description: "Navigate the vibrant lanes of Khari Baoli, discover authentic artisanal spice blends, and complete your culinary challenge at Karim's Historic Dining.",
-    venueName: "Karim's Historic Dining",
-    venueHandle: "karimsdelhi",
-    location: "Old Delhi, Delhi",
-    distance: "Verified Quest",
-    xpReward: 150,
-    badgeName: "Spice Explorer",
-    mediaCategory: "dining",
-    mediaUri: "https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80",
-    likesCount: 0,
-    ctaLabel: "START QUEST →",
-    questId: "6a89601d3ea7f8ec00810996",
-    questTitle: "Old Delhi Spice Trail",
-    category: "Dining",
-  },
-  {
-    id: "disc-2",
-    type: "PROMO",
-    typeLabel: "PARTNER PERK · PREVIEW",
-    typeColor: Colors.accentReward,
-    title: "Sunset Rooftop Mocktails & Chef's Small Plates",
-    description: "Exclusive partner perk preview: complimentary artisan mezze with any chef special order upon check-in at Skyline Lounge.",
-    venueName: "Skyline Lounge",
-    venueHandle: "skylinedelhi",
-    location: "Aerocity, New Delhi",
-    distance: "3.5 km",
-    xpReward: 200,
-    badgeName: "Night Luxe",
-    mediaCategory: "dining",
-    mediaUri: "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80",
-    likesCount: 0,
-    ctaLabel: "EXPLORE VENUE →",
-    category: "Dining",
-  },
-  {
-    id: "disc-3",
-    type: "EVENT",
-    typeLabel: "LIMITED CHALLENGE · PREVIEW",
-    typeColor: "#F43F5E",
-    title: "Weekend Heritage Food Walk & Tasting Challenge",
-    description: "Preview of upcoming heritage trail challenges. Complete legacy check-ins within the time limit to earn bonus XP.",
-    venueName: "Delhi Heritage Walks",
-    venueHandle: "delhiheritagewalks",
-    location: "Old Delhi, Delhi",
-    distance: "Upcoming Drop",
-    xpReward: 300,
-    badgeName: "Heritage Trail",
-    mediaCategory: "heritage",
-    mediaUri: "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1200&q=80",
-    likesCount: 0,
-    ctaLabel: "EXPLORE EXPERIENCES →",
-    category: "Heritage",
-  },
-  {
-    id: "disc-4",
-    type: "COMMUNITY",
-    typeLabel: "COMMUNITY SPOTLIGHT",
-    typeColor: "#38BDF8",
-    title: "Top 5 Hidden Roasteries Discovered This Month",
-    description: "Curated by @mudassir: The quietest nooks with the finest single-origin roasts in the capital city.",
-    venueName: "Community Roundup",
-    venueHandle: "mudassir",
-    location: "Citywide Curated List",
-    distance: "Top Rated",
-    xpReward: 0,
-    badgeName: "Trendsetter",
-    mediaCategory: "cafe",
-    mediaUri: "https://images.unsplash.com/photo-1442512595331-e89e73853f31?auto=format&fit=crop&w=1200&q=80",
-    likesCount: 0,
-    ctaLabel: "VIEW CREATOR PROFILE →",
-    category: "Curated",
-  },
-  {
-    id: "disc-5",
-    type: "ANNOUNCEMENT",
-    typeLabel: "SEASONAL PREVIEW",
-    typeColor: Colors.accentPrimary,
-    title: "The Autumn Truffle & Sourdough Tasting Trail",
-    description: "Preview of seasonal drops coming to participating artisanal bakeries across 8 partner cities.",
-    venueName: "DineQuest Drops",
-    venueHandle: "dinequest",
-    location: "Across 8 Cities",
-    distance: "Coming Soon",
-    xpReward: 250,
-    badgeName: "Truffle Hunter",
-    mediaCategory: "food",
-    mediaUri: "https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=1200&q=80",
-    likesCount: 0,
-    ctaLabel: "COMING SOON",
-    category: "Seasonal",
-  },
+const CANONICAL_FILTERS = [
+  "ALL",
+  "FOOD",
+  "CAFES",
+  "OUTDOORS",
+  "CULTURE",
+  "SPORTS",
+  "EVENTS",
 ];
 
-const FILTERS = ["ALL", "EXPERIENCES", "EVENTS", "PERKS", "COMMUNITY"];
+const getTypeColor = (item: DiscoveryItem): string => {
+  if (item.isSponsored) return Colors.accentReward;
+  if (item.verificationType === "LOCATION") return "#22C55E";
+  if (item.isBookable) return "#38BDF8";
+  if (item.category === "CAFE" || item.category === "FOOD") return Colors.accentPrimary;
+  return Colors.accentPrimary;
+};
 
 export default function DiscoverScreen() {
   const router = useRouter();
@@ -170,13 +60,65 @@ export default function DiscoverScreen() {
   const showLoader = useScreenTransition(650);
 
   const [activeFilter, setActiveFilter] = useState("ALL");
-  const [items, setItems] = useState<DiscoverItem[]>(DISCOVER_ITEMS);
+  const [items, setItems] = useState<DiscoveryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [currentIndex, setCurrentIndex] = useState(0);
+
+  // Local interaction overrides (likes & saves)
+  const [likedIds, setLikedIds] = useState<Record<string, boolean>>({});
+  const [bookmarkedIds, setBookmarkedIds] = useState<Record<string, boolean>>({});
 
   // Tab bar height estimate for snap interval
   const bottomPadding = Math.max(insets.bottom, 8);
   const tabBarHeight = 62 + bottomPadding;
   const itemHeight = WINDOW_HEIGHT - tabBarHeight;
+
+  const loadFeed = useCallback(
+    async (isPullToRefresh = false, categoryOverride?: string) => {
+      try {
+        if (isPullToRefresh) {
+          setRefreshing(true);
+        } else {
+          setLoading(true);
+        }
+        setErrorMessage(null);
+
+        const filterCategory = categoryOverride !== undefined ? categoryOverride : activeFilter;
+        const mappedCat = filterCategory === "CAFES" ? "CAFE" : filterCategory;
+
+        const res = await fetchDiscoveryFeed({
+          category: mappedCat !== "ALL" ? mappedCat : undefined,
+          limit: 20,
+        });
+
+        if (res && Array.isArray(res.items)) {
+          setItems(res.items);
+        } else {
+          setItems([]);
+        }
+      } catch (err: any) {
+        console.warn("Discover feed error:", err?.message || err);
+        setErrorMessage("Unable to load discovery reels.");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [activeFilter]
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      loadFeed(false);
+    }, [loadFeed])
+  );
+
+  const handleSelectFilter = (filter: string) => {
+    setActiveFilter(filter);
+    loadFeed(false, filter);
+  };
 
   const onViewableItemsChanged = useRef(
     ({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -191,32 +133,20 @@ export default function DiscoverScreen() {
   }).current;
 
   const handleToggleLike = (id: string) => {
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.id === id) {
-          const isLiked = !item.isLiked;
-          return {
-            ...item,
-            isLiked,
-          };
-        }
-        return item;
-      })
-    );
+    setLikedIds((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
   };
 
   const handleToggleBookmark = (id: string) => {
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.id === id) {
-          return { ...item, isBookmarked: !item.isBookmarked };
-        }
-        return item;
-      })
-    );
+    setBookmarkedIds((prev) => ({
+      ...prev,
+      [id]: !prev[id],
+    }));
   };
 
-  const handleShare = async (item: DiscoverItem) => {
+  const handleShare = async (item: DiscoveryItem) => {
     try {
       await Share.share({
         message: `Check out "${item.title}" at ${item.venueName} on DineQuest! Explore, dine, and level up: https://dinequest.app/discover/${item.id}`,
@@ -227,62 +157,67 @@ export default function DiscoverScreen() {
     }
   };
 
-  const handlePrimaryAction = (item: DiscoverItem) => {
+  const handlePrimaryAction = (item: DiscoveryItem) => {
     if (item.questId) {
       router.push({
         pathname: "/quest-details",
         params: {
           id: item.questId,
-          title: item.questTitle || item.title,
-          category: item.category || "Adventure",
+          title: item.title,
+          category: item.category,
           xp: String(item.xpReward),
-          distance: item.distance,
-          icon: "🍽️",
+          distance: item.distance || "Nearby",
+          icon: item.category === "CAFE" ? "☕" : item.category === "FOOD" ? "🍽️" : "⭐",
+          description: item.description,
+          experienceId: item.experienceId,
+          experienceName: item.venueName,
+          address: item.address,
+          city: item.city,
+          difficulty: item.difficulty,
+          questType: item.questType,
+          badgeName: item.badgeName,
+          ...(item.image ? { image: item.image } : {}),
         },
       });
-    } else if (item.type === "COMMUNITY" && item.venueHandle) {
+    } else if (item.isBookable) {
       router.push({
-        pathname: "/public-profile" as any,
-        params: { identifier: `@${item.venueHandle}` },
+        pathname: "/experience-activities" as any,
+        params: {
+          experienceId: item.experienceId,
+          experienceName: item.venueName,
+          category: item.category,
+          address: item.address,
+          city: item.city,
+        },
       });
-    } else if (item.ctaLabel === "COMING SOON") {
-      Alert.alert(
-        "Coming Soon",
-        `"${item.title}" is an upcoming seasonal drop. Quests will unlock as partner dates go live. Explore active quests in your city!`,
-        [
-          { text: "Explore Active Quests", onPress: () => router.push("/explore") },
-          { text: "Dismiss", style: "cancel" },
-        ]
-      );
     } else {
       router.push("/explore");
     }
   };
 
   const handleOpenCreator = (handle: string) => {
+    if (!handle || handle === "dinequest") {
+      router.push("/explore");
+      return;
+    }
     router.push({
       pathname: "/public-profile" as any,
       params: { identifier: `@${handle}` },
     });
   };
 
-  const filteredItems = items.filter((item) => {
-    if (activeFilter === "ALL") return true;
-    if (activeFilter === "EXPERIENCES") return item.type === "EXPERIENCE";
-    if (activeFilter === "EVENTS") return item.type === "EVENT";
-    if (activeFilter === "PERKS") return item.type === "PROMO";
-    if (activeFilter === "COMMUNITY") return item.type === "COMMUNITY";
-    return true;
-  });
-
   const renderItem = useCallback(
-    ({ item, index }: { item: DiscoverItem; index: number }) => {
+    ({ item }: { item: DiscoveryItem }) => {
+      const typeColor = getTypeColor(item);
+      const isLiked = Boolean(likedIds[item.id]);
+      const isBookmarked = Boolean(bookmarkedIds[item.id]);
+
       return (
         <View style={[styles.cardContainer, { height: itemHeight }]}>
           {/* Full Screen Media Base */}
           <PhotoPlate
-            source={item.mediaUri}
-            category={item.mediaCategory}
+            source={item.image || null}
+            category={item.category}
             height={itemHeight}
             radius="none"
             scrim="dual"
@@ -291,16 +226,20 @@ export default function DiscoverScreen() {
 
           {/* RIGHT FLOATING ACTION COLUMN */}
           <View style={[styles.actionColumn, { bottom: 130 }]}>
-            {/* Creator Avatar / Venue Tag */}
+            {/* Creator / Venue Tag */}
             <TouchableOpacity
               style={styles.creatorAvatarBtn}
               activeOpacity={0.8}
               onPress={() => handleOpenCreator(item.venueHandle)}
             >
               <View style={styles.creatorAvatarInner}>
-                <Ionicons name="compass" size={20} color={Colors.accentPrimary} />
+                <Ionicons
+                  name={item.isSponsored ? "sparkles" : "compass"}
+                  size={20}
+                  color={typeColor}
+                />
               </View>
-              <View style={styles.creatorBadgePlus}>
+              <View style={[styles.creatorBadgePlus, { backgroundColor: typeColor }]}>
                 <Ionicons name="add" size={10} color={Colors.textInverse} />
               </View>
             </TouchableOpacity>
@@ -312,17 +251,17 @@ export default function DiscoverScreen() {
               onPress={() => handleToggleLike(item.id)}
             >
               <Ionicons
-                name={item.isLiked ? "heart" : "heart-outline"}
+                name={isLiked ? "heart" : "heart-outline"}
                 size={28}
-                color={item.isLiked ? Colors.accentDanger : Colors.textPrimary}
+                color={isLiked ? Colors.accentDanger : Colors.textPrimary}
               />
               <Text
                 style={[
                   styles.actionBtnLabel,
-                  item.isLiked && { color: Colors.accentDanger },
+                  isLiked && { color: Colors.accentDanger },
                 ]}
               >
-                {item.isLiked ? "Liked" : "Like"}
+                {isLiked ? "Liked" : "Like"}
               </Text>
             </TouchableOpacity>
 
@@ -333,9 +272,9 @@ export default function DiscoverScreen() {
               onPress={() => handleToggleBookmark(item.id)}
             >
               <Ionicons
-                name={item.isBookmarked ? "bookmark" : "bookmark-outline"}
+                name={isBookmarked ? "bookmark" : "bookmark-outline"}
                 size={26}
-                color={item.isBookmarked ? Colors.accentReward : Colors.textPrimary}
+                color={isBookmarked ? Colors.accentReward : Colors.textPrimary}
               />
               <Text style={styles.actionBtnLabel}>Save</Text>
             </TouchableOpacity>
@@ -353,24 +292,26 @@ export default function DiscoverScreen() {
 
           {/* BOTTOM CONTENT OVERLAY */}
           <View style={styles.bottomOverlay}>
-            {/* Tag / Type Pill */}
+            {/* Tag / Type Pill Row */}
             <View style={styles.badgeRow}>
               <View
                 style={[
                   styles.typePill,
-                  { borderColor: item.typeColor, backgroundColor: `${item.typeColor}22` },
+                  { borderColor: typeColor, backgroundColor: `${typeColor}22` },
                 ]}
               >
-                <View style={[styles.typeDot, { backgroundColor: item.typeColor }]} />
-                <Text style={[styles.typeText, { color: item.typeColor }]}>
+                <View style={[styles.typeDot, { backgroundColor: typeColor }]} />
+                <Text style={[styles.typeText, { color: typeColor }]}>
                   {item.typeLabel}
                 </Text>
               </View>
 
-              <View style={styles.xpPill}>
-                <Ionicons name="sparkles" size={11} color={Colors.accentReward} />
-                <Text style={styles.xpText}>+{item.xpReward} XP</Text>
-              </View>
+              {item.xpReward > 0 && (
+                <View style={styles.xpPill}>
+                  <Ionicons name="sparkles" size={11} color={Colors.accentReward} />
+                  <Text style={styles.xpText}>+{item.xpReward} XP</Text>
+                </View>
+              )}
 
               {item.badgeName ? (
                 <View style={styles.questBadgePill}>
@@ -378,9 +319,16 @@ export default function DiscoverScreen() {
                   <Text style={styles.questBadgeText}>{item.badgeName}</Text>
                 </View>
               ) : null}
+
+              {item.distance ? (
+                <View style={styles.distancePill}>
+                  <Ionicons name="navigate-outline" size={11} color={Colors.textSecondary} />
+                  <Text style={styles.distanceText}>{item.distance}</Text>
+                </View>
+              ) : null}
             </View>
 
-            {/* Venue / Creator Reference */}
+            {/* Venue Reference */}
             <TouchableOpacity
               style={styles.venueRow}
               activeOpacity={0.8}
@@ -388,7 +336,9 @@ export default function DiscoverScreen() {
             >
               <Ionicons name="location-sharp" size={13} color={Colors.accentPrimary} />
               <Text style={styles.venueName}>{item.venueName}</Text>
-              <Text style={styles.venueHandle}>@{item.venueHandle}</Text>
+              {item.venueHandle ? (
+                <Text style={styles.venueHandle}>@{item.venueHandle}</Text>
+              ) : null}
             </TouchableOpacity>
 
             {/* Title */}
@@ -406,7 +356,7 @@ export default function DiscoverScreen() {
               label={item.ctaLabel}
               variant="primary"
               size="lg"
-              icon="navigate"
+              icon={item.isBookable ? "calendar" : "navigate"}
               onPress={() => handlePrimaryAction(item)}
               style={styles.primaryCta}
             />
@@ -414,7 +364,7 @@ export default function DiscoverScreen() {
         </View>
       );
     },
-    [itemHeight, handleToggleLike, handleToggleBookmark, handleShare, handlePrimaryAction]
+    [itemHeight, likedIds, bookmarkedIds]
   );
 
   return (
@@ -428,7 +378,7 @@ export default function DiscoverScreen() {
         />
       )}
 
-      {/* TOP FLOATING CONTROLS: BRAND & CATEGORY FILTER */}
+      {/* TOP FLOATING CONTROLS: BRAND & CANONICAL CATEGORY FILTER */}
       <SafeAreaView edges={["top"]} style={styles.topFloatHeader}>
         <View style={styles.topBrandRow}>
           <View style={styles.brandTitleRow}>
@@ -451,17 +401,14 @@ export default function DiscoverScreen() {
 
         {/* Filter Pills */}
         <View style={styles.filterScroll}>
-          {FILTERS.map((f) => {
+          {CANONICAL_FILTERS.map((f) => {
             const isActive = activeFilter === f;
             return (
               <TouchableOpacity
                 key={f}
-                style={[
-                  styles.filterPill,
-                  isActive && styles.filterPillActive,
-                ]}
+                style={[styles.filterPill, isActive && styles.filterPillActive]}
                 activeOpacity={0.75}
-                onPress={() => setActiveFilter(f)}
+                onPress={() => handleSelectFilter(f)}
               >
                 <Text
                   style={[
@@ -477,22 +424,57 @@ export default function DiscoverScreen() {
         </View>
       </SafeAreaView>
 
-      {/* FULL-SCREEN VERTICAL REELS FEED */}
-      <FlatList
-        data={filteredItems}
-        renderItem={renderItem}
-        keyExtractor={(item) => item.id}
-        pagingEnabled={true}
-        snapToInterval={itemHeight}
-        snapToAlignment="start"
-        decelerationRate="fast"
-        showsVerticalScrollIndicator={false}
-        onViewableItemsChanged={onViewableItemsChanged}
-        viewabilityConfig={viewabilityConfig}
-        initialNumToRender={2}
-        maxToRenderPerBatch={3}
-        windowSize={5}
-      />
+      {/* FEED CONTENT */}
+      {loading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color={Colors.accentPrimary} />
+          <Text style={styles.loadingText}>Loading discovery reels...</Text>
+        </View>
+      ) : errorMessage && items.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Ionicons name="cloud-offline-outline" size={40} color={Colors.textTertiary} />
+          <Text style={styles.emptyTitle}>COULDN'T LOAD DISCOVERIES</Text>
+          <Text style={styles.emptySubtitle}>{errorMessage}</Text>
+          <DineQuestButton
+            label="RETRY"
+            variant="secondary"
+            size="sm"
+            onPress={() => loadFeed(true)}
+            style={{ marginTop: Spacing.md }}
+          />
+        </View>
+      ) : items.length === 0 ? (
+        <View style={styles.emptyContainer}>
+          <Ionicons name="compass-outline" size={44} color={Colors.textTertiary} />
+          <Text style={styles.emptyTitle}>NO ADVENTURES FOUND</Text>
+          <Text style={styles.emptySubtitle}>
+            No experiences found in this category. Explore other categories or check back soon!
+          </Text>
+          <DineQuestButton
+            label="SHOW ALL"
+            variant="secondary"
+            size="sm"
+            onPress={() => handleSelectFilter("ALL")}
+            style={{ marginTop: Spacing.md }}
+          />
+        </View>
+      ) : (
+        <FlatList
+          data={items}
+          renderItem={renderItem}
+          keyExtractor={(item) => item.id}
+          pagingEnabled={true}
+          snapToInterval={itemHeight}
+          snapToAlignment="start"
+          decelerationRate="fast"
+          showsVerticalScrollIndicator={false}
+          onViewableItemsChanged={onViewableItemsChanged}
+          viewabilityConfig={viewabilityConfig}
+          initialNumToRender={2}
+          maxToRenderPerBatch={3}
+          windowSize={5}
+        />
+      )}
     </View>
   );
 }
@@ -586,6 +568,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.xs,
     paddingVertical: 4,
+    flexWrap: "nowrap",
   },
   filterPill: {
     backgroundColor: "rgba(30, 30, 27, 0.70)",
@@ -722,6 +705,22 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: Typography.weights.bold,
   },
+  distancePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    backgroundColor: Colors.surfaceElevated,
+    paddingHorizontal: Spacing.xs,
+    paddingVertical: 2,
+    borderRadius: Radii.full,
+    borderWidth: Borders.hairline,
+    borderColor: Colors.borderSubtle,
+  },
+  distanceText: {
+    color: Colors.textSecondary,
+    fontSize: 10,
+    fontWeight: Typography.weights.medium,
+  },
   venueRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -756,5 +755,38 @@ const styles = StyleSheet.create({
   primaryCta: {
     marginTop: 6,
     width: "100%",
+  },
+
+  /* Standby & Loading */
+  loadingContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.sm,
+  },
+  loadingText: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+  },
+  emptyContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: Spacing.xl,
+    gap: Spacing.sm,
+  },
+  emptyTitle: {
+    color: Colors.textPrimary,
+    fontSize: Typography.sizes.h3,
+    fontWeight: Typography.weights.bold,
+    letterSpacing: Typography.letterSpacing.wider,
+    textAlign: "center",
+  },
+  emptySubtitle: {
+    color: Colors.textSecondary,
+    fontSize: Typography.sizes.bodySm,
+    textAlign: "center",
+    maxWidth: 280,
+    lineHeight: 18,
   },
 });

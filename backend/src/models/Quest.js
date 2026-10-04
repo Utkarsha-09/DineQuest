@@ -150,5 +150,6 @@ questSchema.index({ partner: 1, isActive: 1 });
 questSchema.index({ badgeName: 1 });
 questSchema.index({ isActive: 1, startDate: 1, endDate: 1 });
 questSchema.index({ verificationType: 1, isActive: 1 });
+questSchema.index({ isActive: 1, isSponsored: 1, questType: 1 });
 
 module.exports = mongoose.model("Quest", questSchema);

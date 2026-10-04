@@ -13,7 +13,6 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useUser } from "../../context/UserContext";
-import { apiRequest } from "../../services/api";
 import {
   Borders,
   Colors,
@@ -35,24 +34,20 @@ import {
   XPProgress,
 } from "../../components/dinequest";
 import { useScreenTransition } from "../../hooks/useScreenTransition";
+import {
+  DiscoveryItem,
+  fetchDiscoveryFeed,
+} from "../../services/discovery";
 
-const CATEGORIES = ["All", "Food", "Cafés", "Culture", "Outdoors", "Experiences"];
-
-interface RawQuest {
-  _id: string;
-  title: string;
-  description: string;
-  category?: string;
-  xpReward?: number;
-  difficulty?: string;
-  experience?: {
-    _id?: string;
-    name?: string;
-    category?: string;
-    address?: string;
-    city?: string;
-  };
-}
+const CANONICAL_CATEGORIES = [
+  "ALL",
+  "FOOD",
+  "CAFES",
+  "OUTDOORS",
+  "CULTURE",
+  "SPORTS",
+  "EVENTS",
+];
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -61,8 +56,8 @@ export default function HomeScreen() {
   const [currentStreak, setCurrentStreak] = useState(0);
   const [legacyXP, setLegacyXP] = useState(0);
   const [legacyQuests, setLegacyQuests] = useState(0);
-  const [quests, setQuests] = useState<QuestCardData[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [discoveryItems, setDiscoveryItems] = useState<DiscoveryItem[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -82,7 +77,7 @@ export default function HomeScreen() {
     return "TODAY'S ADVENTURE";
   };
 
-  // Load real quests from backend
+  // Load curated discovery items from backend
   const loadHomeData = useCallback(async (isPullToRefresh = false) => {
     try {
       if (isPullToRefresh) {
@@ -92,12 +87,12 @@ export default function HomeScreen() {
 
       await refreshUser();
 
-      const [xpVal, questVal, streakVal, questRes] = await Promise.all([
+      const [xpVal, questVal, streakVal, discoveryRes] = await Promise.all([
         AsyncStorage.getItem("@dinequest_total_xp"),
         AsyncStorage.getItem("@dinequest_completed_quests"),
         AsyncStorage.getItem("@dinequest_current_streak"),
-        apiRequest("/api/quests").catch((err) => {
-          console.error("Home quests fetch error:", err);
+        fetchDiscoveryFeed({ limit: 15 }).catch((err) => {
+          console.warn("Home discovery feed fetch error:", err);
           return null;
         }),
       ]);
@@ -106,33 +101,13 @@ export default function HomeScreen() {
       setLegacyQuests(questVal ? Number(questVal) || 0 : 0);
       setCurrentStreak(streakVal ? Number(streakVal) || 0 : 0);
 
-      if (questRes && Array.isArray(questRes.quests)) {
-        const mapped: QuestCardData[] = questRes.quests.map((q: RawQuest) => {
-          const cat = q.experience?.category || q.category || "Adventure";
-          const img =
-            (q.experience as any)?.image ||
-            (q.experience as any)?.imageUrl ||
-            (q as any).image ||
-            (q as any).imageUrl;
-          return {
-            id: String(q._id),
-            title: q.title || "Urban Adventure",
-            category: cat,
-            xp: typeof q.xpReward === "number" ? q.xpReward : 100,
-            distance: "Nearby",
-            difficulty: q.difficulty || "Easy",
-            image: img,
-            isCompleted: false,
-            experienceId: q.experience?._id ? String(q.experience._id) : undefined,
-            experienceName: q.experience?.name || undefined,
-          };
-        });
-        setQuests(mapped);
-      } else if (!questRes) {
+      if (discoveryRes && Array.isArray(discoveryRes.items)) {
+        setDiscoveryItems(discoveryRes.items);
+      } else if (!discoveryRes) {
         setErrorMessage("Could not connect to DineQuest.");
       }
     } catch (error) {
-      console.error("Home data loading error:", error);
+      console.warn("Home data loading error:", error);
       setErrorMessage("Unable to load latest adventures.");
     } finally {
       setLoading(false);
@@ -153,43 +128,44 @@ export default function HomeScreen() {
   const explorerName = user?.name || "Explorer";
   const explorerCity = user?.city || "Aurangabad";
 
-  // Featured quest selection: first real backend quest
-  const featuredQuestData: (FeaturedQuestData & { experienceId?: string; experienceName?: string }) | null = quests.length > 0
+  // Featured Hero Adventure: Top prioritized item from the discovery feed
+  // (Sponsored drops, weekend/high-XP quests prioritized algorithmically by backend)
+  const topFeatured = discoveryItems.length > 0 ? discoveryItems[0] : null;
+
+  const featuredQuestData:
+    | (FeaturedQuestData & {
+        experienceId?: string;
+        experienceName?: string;
+        isBookable?: boolean;
+      })
+    | null = topFeatured
     ? {
-        id: quests[0].id,
-        title: quests[0].title,
-        category: quests[0].category,
-        xp: quests[0].xp,
-        distance: quests[0].distance || "Nearby",
-        difficulty: quests[0].difficulty || "Easy",
-        description: "Discover one of your city's handpicked venues and earn rewards.",
-        image: quests[0].image,
-        experienceId: quests[0].experienceId,
-        experienceName: quests[0].experienceName,
+        id: topFeatured.id,
+        title: topFeatured.title,
+        category: topFeatured.category,
+        xp: topFeatured.xpReward,
+        distance: topFeatured.distance || "Nearby",
+        difficulty: topFeatured.difficulty || "Easy",
+        description:
+          topFeatured.description ||
+          "Discover one of your city's handpicked destinations and earn rewards.",
+        image: topFeatured.image,
+        experienceId: topFeatured.experienceId,
+        experienceName: topFeatured.venueName,
+        isBookable: topFeatured.isBookable,
       }
     : null;
 
-  // Filter nearby quests by category
-  const filteredNearby = quests.filter((q) => {
-    if (selectedCategory === "All") return true;
-    const catLower = q.category.toLowerCase();
-    const selLower = selectedCategory.toLowerCase();
-    if (selLower === "cafés" || selLower === "cafe") {
-      return catLower.includes("cafe") || catLower.includes("coffee");
-    }
-    if (selLower === "food") {
-      return catLower.includes("food") || catLower.includes("dining") || catLower.includes("restaurant");
-    }
-    if (selLower === "culture") {
-      return catLower.includes("culture") || catLower.includes("heritage") || catLower.includes("monument");
-    }
-    if (selLower === "outdoors") {
-      return catLower.includes("outdoor") || catLower.includes("park") || catLower.includes("nature") || catLower.includes("sport");
-    }
-    return catLower.includes(selLower);
+  // Filter nearby quests by canonical category
+  const filteredNearby = discoveryItems.slice(1).filter((item) => {
+    if (selectedCategory === "ALL") return true;
+    const catUpper = item.category.toUpperCase();
+    const selUpper = selectedCategory.toUpperCase();
+    const mappedSel = selUpper === "CAFES" ? "CAFE" : selUpper;
+    return catUpper === mappedSel;
   });
 
-  const openQuest = (questItem: {
+  const openItemDetails = (item: {
     id: string;
     title: string;
     category: string;
@@ -198,25 +174,38 @@ export default function HomeScreen() {
     image?: any;
     experienceId?: string;
     experienceName?: string;
+    isBookable?: boolean;
+    questId?: string | null;
   }) => {
-    router.push({
-      pathname: "/quest-details",
-      params: {
-        id: questItem.id,
-        title: questItem.title,
-        category: questItem.category,
-        xp: String(questItem.xp),
-        distance: questItem.distance || "Nearby",
-        icon: "⭐",
-        ...(questItem.experienceId ? { experienceId: questItem.experienceId } : {}),
-        ...(questItem.experienceName ? { experienceName: questItem.experienceName } : {}),
-        ...(typeof questItem.image === "string" ? { image: questItem.image } : {}),
-      },
-    });
+    if (item.questId || item.id) {
+      router.push({
+        pathname: "/quest-details",
+        params: {
+          id: item.questId || item.id,
+          title: item.title,
+          category: item.category,
+          xp: String(item.xp),
+          distance: item.distance || "Nearby",
+          icon: "⭐",
+          ...(item.experienceId ? { experienceId: item.experienceId } : {}),
+          ...(item.experienceName ? { experienceName: item.experienceName } : {}),
+          ...(typeof item.image === "string" ? { image: item.image } : {}),
+        },
+      });
+    } else if (item.isBookable && item.experienceId) {
+      router.push({
+        pathname: "/experience-activities" as any,
+        params: {
+          experienceId: item.experienceId,
+          experienceName: item.experienceName,
+          category: item.category,
+        },
+      });
+    }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       {showLoader && (
         <DineQuestTransitionLoader
           visible={showLoader}
@@ -248,7 +237,11 @@ export default function HomeScreen() {
               {explorerName}
             </Text>
             <View style={styles.cityRow}>
-              <Ionicons name="location-sharp" size={13} color={Colors.accentPrimary} />
+              <Ionicons
+                name="location-sharp"
+                size={13}
+                color={Colors.accentPrimary}
+              />
               <Text style={styles.cityText}>{explorerCity}</Text>
             </View>
           </View>
@@ -267,7 +260,10 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel="Open profile"
               onPress={() => router.push("/profile")}
-              style={({ pressed }) => [styles.avatarBtn, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.avatarBtn,
+                pressed && styles.pressed,
+              ]}
             >
               <Ionicons name="person" size={16} color={Colors.textPrimary} />
             </Pressable>
@@ -275,23 +271,31 @@ export default function HomeScreen() {
         </View>
 
         {/* ===================================================
-            B. FEATURED / TODAY'S ADVENTURE (FEATURED QUEST HERO)
+            B. FEATURED ADVENTURE (PRIORITY DISCOVERY HERO)
         =================================================== */}
         <View style={styles.heroSection}>
-          <Text style={styles.sectionEyebrow}>{getFeaturedSectionTitle()}</Text>
+          <Text style={styles.sectionEyebrow}>
+            {getFeaturedSectionTitle()}
+          </Text>
           {loading ? (
             <View style={styles.heroStandbyCard}>
               <ActivityIndicator size="small" color={Colors.accentPrimary} />
-              <Text style={styles.heroStandbyText}>Discovering adventures...</Text>
+              <Text style={styles.heroStandbyText}>
+                Discovering adventures...
+              </Text>
             </View>
           ) : featuredQuestData ? (
             <FeaturedQuestCard
               quest={featuredQuestData}
-              onPress={() => openQuest(featuredQuestData)}
+              onPress={() => openItemDetails(featuredQuestData)}
             />
           ) : errorMessage ? (
             <View style={styles.heroStandbyCard}>
-              <Ionicons name="cloud-offline-outline" size={30} color={Colors.textTertiary} />
+              <Ionicons
+                name="cloud-offline-outline"
+                size={30}
+                color={Colors.textTertiary}
+              />
               <Text style={styles.heroStandbyTitle}>COULDN'T LOAD QUESTS</Text>
               <Text style={styles.heroStandbySubtitle}>
                 Check your connection and tap below to retry.
@@ -306,7 +310,11 @@ export default function HomeScreen() {
             </View>
           ) : (
             <View style={styles.heroStandbyCard}>
-              <Ionicons name="compass-outline" size={32} color={Colors.textTertiary} />
+              <Ionicons
+                name="compass-outline"
+                size={32}
+                color={Colors.textTertiary}
+              />
               <Text style={styles.heroStandbyTitle}>NO QUESTS NEARBY</Text>
               <Text style={styles.heroStandbySubtitle}>
                 Discover another area or explore the map to find active adventures.
@@ -353,7 +361,9 @@ export default function HomeScreen() {
             {/* Metrics Row */}
             <View style={styles.statsSummaryRow}>
               <View style={styles.statMini}>
-                <Text style={styles.statMiniValue}>{totalXP.toLocaleString()} XP</Text>
+                <Text style={styles.statMiniValue}>
+                  {totalXP.toLocaleString()} XP
+                </Text>
                 <Text style={styles.statMiniLabel}>TOTAL SCORE</Text>
               </View>
 
@@ -367,7 +377,9 @@ export default function HomeScreen() {
               <View style={styles.statDivider} />
 
               <View style={styles.statMini}>
-                <Text style={styles.statMiniValue}>{currentStreak} {currentStreak === 1 ? "Day" : "Days"}</Text>
+                <Text style={styles.statMiniValue}>
+                  {currentStreak} {currentStreak === 1 ? "Day" : "Days"}
+                </Text>
                 <Text style={styles.statMiniLabel}>STREAK</Text>
               </View>
             </View>
@@ -375,7 +387,7 @@ export default function HomeScreen() {
         </View>
 
         {/* ===================================================
-            D. CATEGORIES RAIL
+            D. CANONICAL CATEGORIES RAIL
         =================================================== */}
         <View style={styles.categorySection}>
           <SectionHeader
@@ -387,7 +399,7 @@ export default function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.categoryRail}
           >
-            {CATEGORIES.map((cat) => (
+            {CANONICAL_CATEGORIES.map((cat) => (
               <FilterChip
                 key={cat}
                 label={cat}
@@ -399,12 +411,14 @@ export default function HomeScreen() {
         </View>
 
         {/* ===================================================
-            E. DISCOVER NEARBY QUESTS
+            E. DISCOVER NEARBY DESTINATIONS
         =================================================== */}
         <View style={styles.nearbySection}>
           <SectionHeader
             title="Discover Nearby"
-            subtitle={`${filteredNearby.length} ${filteredNearby.length === 1 ? "adventure" : "adventures"} waiting near you`}
+            subtitle={`${filteredNearby.length} ${
+              filteredNearby.length === 1 ? "adventure" : "adventures"
+            } waiting near you`}
             badge={filteredNearby.length > 0 ? filteredNearby.length : undefined}
             actionLabel="EXPLORE MAP"
             onActionPress={() => router.push("/(tabs)/explore")}
@@ -413,28 +427,54 @@ export default function HomeScreen() {
           {loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={Colors.accentPrimary} />
-              <Text style={styles.loadingText}>Discovering nearby adventures...</Text>
+              <Text style={styles.loadingText}>
+                Discovering nearby adventures...
+              </Text>
             </View>
           ) : filteredNearby.length > 0 ? (
             <View style={styles.questStack}>
-              {filteredNearby.map((q) => (
-                <QuestCard
-                  key={q.id}
-                  quest={q}
-                  onPress={() => openQuest(q)}
-                  style={styles.questCardSpacing}
-                />
-              ))}
+              {filteredNearby.map((item) => {
+                const cardData: QuestCardData = {
+                  id: item.id,
+                  title: item.title,
+                  category: item.category,
+                  xp: item.xpReward,
+                  distance: item.distance || "Nearby",
+                  difficulty: item.difficulty,
+                  image: item.image,
+                  experienceId: item.experienceId,
+                  experienceName: item.venueName,
+                };
+
+                return (
+                  <QuestCard
+                    key={item.id}
+                    quest={cardData}
+                    onPress={() =>
+                      openItemDetails({
+                        ...cardData,
+                        isBookable: item.isBookable,
+                        questId: item.questId,
+                      })
+                    }
+                    style={styles.questCardSpacing}
+                  />
+                );
+              })}
             </View>
           ) : (
             <View style={styles.emptyContainer}>
-              <Ionicons name="compass-outline" size={32} color={Colors.textTertiary} />
+              <Ionicons
+                name="compass-outline"
+                size={32}
+                color={Colors.textTertiary}
+              />
               <Text style={styles.emptyTitle}>NO QUESTS IN THIS CATEGORY</Text>
               <Text style={styles.emptySubtitle}>
                 Try selecting another category or browse the full city map.
               </Text>
               <Pressable
-                onPress={() => setSelectedCategory("All")}
+                onPress={() => setSelectedCategory("ALL")}
                 style={styles.resetBtn}
               >
                 <Text style={styles.resetBtnText}>SHOW ALL QUESTS</Text>

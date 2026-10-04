@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -14,7 +14,6 @@ import { useRouter } from "expo-router";
 import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { Ionicons } from "@expo/vector-icons";
 import { useUser } from "../../context/UserContext";
-import { apiRequest } from "../../services/api";
 import {
   Borders,
   Colors,
@@ -33,53 +32,35 @@ import {
   SectionHeader,
 } from "../../components/dinequest";
 import { useScreenTransition } from "../../hooks/useScreenTransition";
+import {
+  DiscoveryItem,
+  fetchDiscoveryMap,
+} from "../../services/discovery";
 
-export interface Quest extends QuestCardData {
-  latitude: number;
-  longitude: number;
-  icon: string;
-  badgeName: string;
-  questType: string;
-  experienceId: string;
-  experienceName: string;
-  address: string;
-  city: string;
-  description: string;
+// Safe dynamic require for expo-location
+let LocationModule: any = null;
+try {
+  LocationModule = require("expo-location");
+} catch {
+  LocationModule = null;
 }
 
-interface BackendExperience {
-  _id?: string;
-  name?: string;
-  category?: string;
-  description?: string;
-  address?: string;
-  city?: string;
-  latitude?: number;
-  longitude?: number;
-}
+const CANONICAL_CATEGORIES = [
+  "ALL",
+  "FOOD",
+  "CAFES",
+  "OUTDOORS",
+  "CULTURE",
+  "SPORTS",
+  "EVENTS",
+];
 
-interface BackendQuest {
-  _id: string;
-  title: string;
-  description: string;
-  experience?: BackendExperience | null;
-  xpReward?: number;
-  badgeName?: string;
-  difficulty?: string;
-  questType?: string;
-  isActive?: boolean;
-}
-
-const CATEGORIES = ["All", "Food", "Cafés", "Culture", "Outdoors"];
-
-// Night Luxe Warm Charcoal Dark Map Styling — High legibility with distinct roads, water, and typography
+// Night Luxe Warm Charcoal Dark Map Styling
 const DARK_MAP_STYLE = [
-  // 1. Base Dark Canvas
   {
     elementType: "geometry",
     stylers: [{ color: "#141412" }],
   },
-  // 2. Global Text Stems & Fill
   {
     elementType: "labels.text.stroke",
     stylers: [{ color: "#0B0B0A" }, { weight: 2 }],
@@ -88,7 +69,6 @@ const DARK_MAP_STYLE = [
     elementType: "labels.text.fill",
     stylers: [{ color: "#B2AEA4" }],
   },
-  // 3. Administrative / Localities
   {
     featureType: "administrative.locality",
     elementType: "labels.text.fill",
@@ -99,7 +79,6 @@ const DARK_MAP_STYLE = [
     elementType: "labels.text.fill",
     stylers: [{ color: "#D1CDC7" }],
   },
-  // 4. Points of Interest & Parks
   {
     featureType: "poi",
     elementType: "geometry",
@@ -120,7 +99,6 @@ const DARK_MAP_STYLE = [
     elementType: "labels.text.fill",
     stylers: [{ color: "#6A7D68" }],
   },
-  // 5. Road Networks — Visible, High-Contrast Warm Charcoal & Linen
   {
     featureType: "road",
     elementType: "geometry",
@@ -161,7 +139,6 @@ const DARK_MAP_STYLE = [
     elementType: "labels.text.fill",
     stylers: [{ color: "#F5F1E8" }],
   },
-  // 6. Transit Lines & Stations
   {
     featureType: "transit",
     elementType: "geometry",
@@ -172,7 +149,6 @@ const DARK_MAP_STYLE = [
     elementType: "labels.text.fill",
     stylers: [{ color: "#B2AEA4" }],
   },
-  // 7. Water Bodies — Distinguishable Charcoal-Navy with Contrast
   {
     featureType: "water",
     elementType: "geometry",
@@ -186,170 +162,229 @@ const DARK_MAP_STYLE = [
 ];
 
 const getIconForCategory = (category: string): string => {
-  const normalized = category.toLowerCase();
-  if (normalized.includes("cafe") || normalized.includes("coffee")) return "☕";
-  if (normalized.includes("food") || normalized.includes("restaurant") || normalized.includes("dining")) return "🍜";
-  if (normalized.includes("heritage") || normalized.includes("monument") || normalized.includes("culture")) return "🏛️";
-  if (normalized.includes("outdoor") || normalized.includes("nature") || normalized.includes("sport")) return "🌿";
+  const norm = category.toUpperCase();
+  if (norm === "CAFE") return "☕";
+  if (norm === "FOOD") return "🍜";
+  if (norm === "CULTURE") return "🏛️";
+  if (norm === "OUTDOORS") return "🌿";
+  if (norm === "SPORTS") return "⚽";
+  if (norm === "EVENTS") return "✨";
   return "📍";
 };
 
 export default function ExploreScreen() {
   const router = useRouter();
   const { user } = useUser();
+  const mapRef = useRef<MapView | null>(null);
 
-  const [selectedCategory, setSelectedCategory] = useState("All");
-  const [selectedQuest, setSelectedQuest] = useState<Quest | null>(null);
+  const [selectedCategory, setSelectedCategory] = useState("ALL");
+  const [selectedItem, setSelectedItem] = useState<DiscoveryItem | null>(null);
   const [searchText, setSearchText] = useState("");
-  const [quests, setQuests] = useState<Quest[]>([]);
+  const [items, setItems] = useState<DiscoveryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [viewMode, setViewMode] = useState<"both" | "list">("both");
   const [loadError, setLoadError] = useState<string | null>(null);
   const showLoader = useScreenTransition(650);
 
-  const explorerCity = user?.city || "Aurangabad";
+  // Device GPS State
+  const [userLocation, setUserLocation] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const [hasLocationPermission, setHasLocationPermission] = useState<
+    boolean | null
+  >(null);
 
-  const loadQuests = useCallback(async (showLoader = true) => {
-    try {
-      if (showLoader) {
-        setLoading(true);
+  const explorerCity = user?.city || "Discover Citywide";
+
+  // 1. Acquire real device location (never invent a location)
+  useEffect(() => {
+    let isMounted = true;
+
+    async function acquireLocation() {
+      if (
+        LocationModule &&
+        typeof LocationModule.requestForegroundPermissionsAsync === "function"
+      ) {
+        try {
+          const { status } =
+            await LocationModule.requestForegroundPermissionsAsync();
+          if (!isMounted) return;
+
+          if (status === "granted") {
+            setHasLocationPermission(true);
+            const loc = await LocationModule.getCurrentPositionAsync({
+              accuracy: LocationModule.Accuracy?.Balanced || 3,
+            });
+            if (isMounted && loc?.coords) {
+              setUserLocation({
+                latitude: loc.coords.latitude,
+                longitude: loc.coords.longitude,
+              });
+            }
+          } else {
+            setHasLocationPermission(false);
+          }
+        } catch {
+          if (isMounted) setHasLocationPermission(false);
+        }
       } else {
-        setRefreshing(true);
+        if (isMounted) setHasLocationPermission(false);
       }
-      setLoadError(null);
-
-      const result = await apiRequest("/api/quests");
-
-      if (!result) {
-        throw new Error("No response received from server.");
-      }
-
-      const backendQuests: BackendQuest[] = Array.isArray(result.quests)
-        ? result.quests
-        : [];
-
-      const mappedQuests: Quest[] = backendQuests
-        .filter((q) => q && q._id && q.experience)
-        .map((quest) => {
-          const experience = quest.experience!;
-          const category = experience.category || "Adventure";
-          const latitude =
-            typeof experience.latitude === "number"
-              ? experience.latitude
-              : 19.8762;
-          const longitude =
-            typeof experience.longitude === "number"
-              ? experience.longitude
-              : 75.3433;
-
-          const img =
-            (experience as any).image ||
-            (experience as any).imageUrl ||
-            (quest as any).image ||
-            (quest as any).imageUrl;
-
-          return {
-            id: String(quest._id),
-            title: quest.title || "Urban Adventure",
-            description:
-              quest.description || "Explore this destination and earn rewards.",
-            category,
-            xp: typeof quest.xpReward === "number" ? quest.xpReward : 100,
-            distance: "Nearby",
-            latitude,
-            longitude,
-            icon: getIconForCategory(category),
-            badgeName: quest.badgeName || "",
-            difficulty: quest.difficulty || "Easy",
-            questType: quest.questType || "Daily",
-            experienceId: experience._id ? String(experience._id) : "",
-            experienceName: experience.name || "Experience",
-            address: experience.address || "",
-            city: experience.city || "",
-            image: img,
-          };
-        });
-
-      setQuests(mappedQuests);
-
-      setSelectedQuest((current) => {
-        if (!current) return null;
-        return mappedQuests.some((q) => q.id === current.id) ? current : null;
-      });
-    } catch (error) {
-      console.error("Load quests error:", error);
-      const message =
-        error instanceof Error ? error.message : "Unable to load quests.";
-      setLoadError(message);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
     }
+
+    acquireLocation();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
-  useEffect(() => {
-    loadQuests(true);
-  }, [loadQuests]);
-
-  const filteredQuests = useMemo(() => {
-    const search = searchText.trim().toLowerCase();
-
-    return quests.filter((quest) => {
-      const catLower = quest.category.toLowerCase();
-      const selLower = selectedCategory.toLowerCase();
-
-      let matchesCategory = selectedCategory === "All";
-      if (!matchesCategory) {
-        if (selLower === "cafés" || selLower === "cafe") {
-          matchesCategory = catLower.includes("cafe") || catLower.includes("coffee");
-        } else if (selLower === "food") {
-          matchesCategory = catLower.includes("food") || catLower.includes("dining") || catLower.includes("restaurant");
-        } else if (selLower === "culture") {
-          matchesCategory = catLower.includes("culture") || catLower.includes("heritage") || catLower.includes("monument");
-        } else if (selLower === "outdoors") {
-          matchesCategory = catLower.includes("outdoor") || catLower.includes("park") || catLower.includes("nature") || catLower.includes("sport");
+  // 2. Load discovery map items
+  const loadMapItems = useCallback(
+    async (showLoadingSpinner = true, categoryOverride?: string) => {
+      try {
+        if (showLoadingSpinner) {
+          setLoading(true);
         } else {
-          matchesCategory = catLower.includes(selLower);
+          setRefreshing(true);
         }
+        setLoadError(null);
+
+        const currentCat =
+          categoryOverride !== undefined ? categoryOverride : selectedCategory;
+        const mappedCat = currentCat === "CAFES" ? "CAFE" : currentCat;
+
+        // When user coordinates are available, pass them to API for proximity query
+        const params: any = {
+          category: mappedCat !== "ALL" ? mappedCat : undefined,
+        };
+
+        if (userLocation) {
+          params.lat = userLocation.latitude;
+          params.lng = userLocation.longitude;
+          params.radius = 25000; // 25 km radius
+        }
+
+        const res = await fetchDiscoveryMap(params);
+
+        if (res && Array.isArray(res.items)) {
+          setItems(res.items);
+          setSelectedItem((current) => {
+            if (!current) return null;
+            return res.items.some((i) => i.id === current.id) ? current : null;
+          });
+        } else {
+          setItems([]);
+        }
+      } catch (error) {
+        console.warn("Load discovery map error:", error);
+        setLoadError("Unable to load nearby destinations.");
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
       }
+    },
+    [selectedCategory, userLocation]
+  );
 
-      const matchesSearch =
-        search.length === 0 ||
-        quest.title.toLowerCase().includes(search) ||
-        quest.category.toLowerCase().includes(search) ||
-        quest.experienceName.toLowerCase().includes(search) ||
-        quest.address.toLowerCase().includes(search);
+  // Trigger loading when userLocation is resolved or on category change
+  useEffect(() => {
+    loadMapItems(true);
+  }, [loadMapItems]);
 
-      return matchesCategory && matchesSearch;
+  const handleSelectCategory = (cat: string) => {
+    setSelectedCategory(cat);
+    setSelectedItem(null);
+    loadMapItems(false, cat);
+  };
+
+  // Filter items in memory for fast text search
+  const filteredItems = useMemo(() => {
+    const search = searchText.trim().toLowerCase();
+    if (!search) return items;
+
+    return items.filter((item) => {
+      return (
+        item.title.toLowerCase().includes(search) ||
+        item.category.toLowerCase().includes(search) ||
+        item.venueName.toLowerCase().includes(search) ||
+        item.location.toLowerCase().includes(search) ||
+        item.description.toLowerCase().includes(search)
+      );
     });
-  }, [quests, searchText, selectedCategory]);
+  }, [items, searchText]);
 
-  const openQuestDetails = (quest: Quest) => {
-    router.push({
-      pathname: "/quest-details",
-      params: {
-        id: String(quest.id),
-        title: quest.title,
-        category: quest.category,
-        xp: String(quest.xp),
-        distance: quest.distance,
-        icon: quest.icon,
-        description: quest.description,
-        experienceId: quest.experienceId,
-        experienceName: quest.experienceName,
-        address: quest.address,
-        city: quest.city,
-        difficulty: quest.difficulty,
-        questType: quest.questType,
-        badgeName: quest.badgeName,
-        ...(typeof quest.image === "string" ? { image: quest.image } : {}),
-      },
-    });
+  // Compute map region: center on user location or first discoverable item
+  const mapRegion = useMemo(() => {
+    if (userLocation) {
+      return {
+        latitude: userLocation.latitude,
+        longitude: userLocation.longitude,
+        latitudeDelta: 0.08,
+        longitudeDelta: 0.08,
+      };
+    }
+
+    const firstValid = items.find(
+      (i) => i.coordinates && typeof i.coordinates.latitude === "number"
+    );
+    if (firstValid?.coordinates) {
+      return {
+        latitude: firstValid.coordinates.latitude,
+        longitude: firstValid.coordinates.longitude,
+        latitudeDelta: 0.08,
+        longitudeDelta: 0.08,
+      };
+    }
+
+    return {
+      latitude: 19.8762,
+      longitude: 75.3433,
+      latitudeDelta: 0.12,
+      longitudeDelta: 0.12,
+    };
+  }, [userLocation, items]);
+
+  const openItemDetails = (item: DiscoveryItem) => {
+    if (item.questId) {
+      router.push({
+        pathname: "/quest-details",
+        params: {
+          id: item.questId,
+          title: item.title,
+          category: item.category,
+          xp: String(item.xpReward),
+          distance: item.distance || "Nearby",
+          icon: getIconForCategory(item.category),
+          description: item.description,
+          experienceId: item.experienceId,
+          experienceName: item.venueName,
+          address: item.address,
+          city: item.city,
+          difficulty: item.difficulty,
+          questType: item.questType,
+          badgeName: item.badgeName,
+          ...(item.image ? { image: item.image } : {}),
+        },
+      });
+    } else if (item.isBookable) {
+      router.push({
+        pathname: "/experience-activities" as any,
+        params: {
+          experienceId: item.experienceId,
+          experienceName: item.venueName,
+          category: item.category,
+          address: item.address,
+          city: item.city,
+        },
+      });
+    }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       {showLoader && (
         <DineQuestTransitionLoader
           visible={showLoader}
@@ -366,7 +401,7 @@ export default function ExploreScreen() {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => loadQuests(false)}
+            onRefresh={() => loadMapItems(false)}
             tintColor={Colors.accentPrimary}
             colors={[Colors.accentPrimary]}
           />
@@ -382,7 +417,11 @@ export default function ExploreScreen() {
               Discover places, food, and experiences around you.
             </Text>
             <View style={styles.cityRow}>
-              <Ionicons name="location-sharp" size={12} color={Colors.accentPrimary} />
+              <Ionicons
+                name="location-sharp"
+                size={12}
+                color={Colors.accentPrimary}
+              />
               <Text style={styles.cityText}>{explorerCity}</Text>
             </View>
           </View>
@@ -402,7 +441,11 @@ export default function ExploreScreen() {
                 <Ionicons
                   name="map"
                   size={14}
-                  color={viewMode === "both" ? Colors.textInverse : Colors.textSecondary}
+                  color={
+                    viewMode === "both"
+                      ? Colors.textInverse
+                      : Colors.textSecondary
+                  }
                 />
               </Pressable>
               <Pressable
@@ -417,7 +460,11 @@ export default function ExploreScreen() {
                 <Ionicons
                   name="list"
                   size={14}
-                  color={viewMode === "list" ? Colors.textInverse : Colors.textSecondary}
+                  color={
+                    viewMode === "list"
+                      ? Colors.textInverse
+                      : Colors.textSecondary
+                  }
                 />
               </Pressable>
             </View>
@@ -425,9 +472,12 @@ export default function ExploreScreen() {
             {/* Refresh Button */}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Refresh quests"
-              onPress={() => loadQuests(false)}
-              style={({ pressed }) => [styles.refreshBtn, pressed && styles.pressed]}
+              accessibilityLabel="Refresh destinations"
+              onPress={() => loadMapItems(false)}
+              style={({ pressed }) => [
+                styles.refreshBtn,
+                pressed && styles.pressed,
+              ]}
             >
               <Ionicons
                 name="sync-outline"
@@ -437,6 +487,20 @@ export default function ExploreScreen() {
             </Pressable>
           </View>
         </View>
+
+        {/* Location Notice Banner if permission is not granted */}
+        {hasLocationPermission === false && (
+          <View style={styles.locationNoticeBox}>
+            <Ionicons
+              name="location-outline"
+              size={16}
+              color={Colors.accentReward}
+            />
+            <Text style={styles.locationNoticeText}>
+              Location disabled. Showing all city destinations.
+            </Text>
+          </View>
+        )}
 
         {/* ===================================================
             B. SEARCH BAR
@@ -450,7 +514,7 @@ export default function ExploreScreen() {
         </View>
 
         {/* ===================================================
-            C. CATEGORY FILTERS RAIL
+            C. CANONICAL CATEGORY FILTERS RAIL
         =================================================== */}
         <View style={styles.categoriesSection}>
           <ScrollView
@@ -458,15 +522,12 @@ export default function ExploreScreen() {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.categoryRail}
           >
-            {CATEGORIES.map((category) => (
+            {CANONICAL_CATEGORIES.map((cat) => (
               <FilterChip
-                key={category}
-                label={category}
-                selected={selectedCategory === category}
-                onPress={() => {
-                  setSelectedCategory(category);
-                  setSelectedQuest(null);
-                }}
+                key={cat}
+                label={cat}
+                selected={selectedCategory === cat}
+                onPress={() => handleSelectCategory(cat)}
               />
             ))}
           </ScrollView>
@@ -479,93 +540,102 @@ export default function ExploreScreen() {
           <View style={styles.mapSection}>
             <View style={styles.mapWrapper}>
               <MapView
+                ref={mapRef}
                 provider={PROVIDER_GOOGLE}
                 style={styles.map}
                 customMapStyle={DARK_MAP_STYLE}
-                initialRegion={{
-                  latitude: 19.8762,
-                  longitude: 75.3433,
-                  latitudeDelta: 0.045,
-                  longitudeDelta: 0.045,
-                }}
+                initialRegion={mapRegion}
                 zoomEnabled
                 scrollEnabled
                 loadingEnabled
                 loadingIndicatorColor={Colors.accentPrimary}
                 loadingBackgroundColor={Colors.surfaceCard}
               >
-                {filteredQuests.map((quest) => {
-                  const isSelected = selectedQuest?.id === quest.id;
+                {filteredItems
+                  .filter((item) => item.coordinates)
+                  .map((item) => {
+                    const isSelected = selectedItem?.id === item.id;
+                    const icon = getIconForCategory(item.category);
 
-                  return (
-                    <Marker
-                      key={quest.id}
-                      coordinate={{
-                        latitude: quest.latitude,
-                        longitude: quest.longitude,
-                      }}
-                      anchor={{ x: 0.5, y: 0.5 }}
-                      onPress={() => setSelectedQuest(quest)}
-                    >
-                      <View
-                        style={[
-                          styles.markerContainer,
-                          isSelected && styles.markerContainerSelected,
-                        ]}
+                    return (
+                      <Marker
+                        key={item.id}
+                        coordinate={{
+                          latitude: item.coordinates!.latitude,
+                          longitude: item.coordinates!.longitude,
+                        }}
+                        anchor={{ x: 0.5, y: 0.5 }}
+                        onPress={() => setSelectedItem(item)}
                       >
-                        <Text style={styles.markerEmoji}>{quest.icon}</Text>
                         <View
                           style={[
-                            styles.markerXPTag,
-                            isSelected && styles.markerXPTagSelected,
+                            styles.markerContainer,
+                            isSelected && styles.markerContainerSelected,
+                            item.isSponsored && styles.markerContainerSponsored,
                           ]}
                         >
-                          <Text
-                            style={[
-                              styles.markerXPText,
-                              isSelected && styles.markerXPTextSelected,
-                            ]}
-                          >
-                            +{quest.xp}
-                          </Text>
+                          <Text style={styles.markerEmoji}>{icon}</Text>
+                          {item.xpReward > 0 && (
+                            <View
+                              style={[
+                                styles.markerXPTag,
+                                isSelected && styles.markerXPTagSelected,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.markerXPText,
+                                  isSelected && styles.markerXPTextSelected,
+                                ]}
+                              >
+                                +{item.xpReward}
+                              </Text>
+                            </View>
+                          )}
                         </View>
-                      </View>
-                    </Marker>
-                  );
-                })}
+                      </Marker>
+                    );
+                  })}
               </MapView>
 
               {/* Map Floating Counter Badge */}
               <View pointerEvents="none" style={styles.mapCounterBadge}>
                 <View style={styles.pulseDot} />
                 <Text style={styles.mapCounterText}>
-                  {filteredQuests.length}{" "}
-                  {filteredQuests.length === 1 ? "QUEST" : "QUESTS"} NEARBY
+                  {filteredItems.length}{" "}
+                  {filteredItems.length === 1 ? "DESTINATION" : "DESTINATIONS"}
                 </Text>
               </View>
             </View>
 
-            {/* Selected Quest Floating Discovery Card */}
-            {selectedQuest && (
+            {/* Selected Floating Discovery Card */}
+            {selectedItem && (
               <View style={styles.selectedQuestCard}>
                 <View style={styles.selectedCardHeader}>
                   <View style={styles.selectedCardIcon}>
-                    <Text style={styles.selectedCardEmoji}>{selectedQuest.icon}</Text>
+                    <Text style={styles.selectedCardEmoji}>
+                      {getIconForCategory(selectedItem.category)}
+                    </Text>
                   </View>
                   <View style={styles.selectedCardInfo}>
                     <Text style={styles.selectedCardCategory}>
-                      {selectedQuest.category.toUpperCase()}
+                      {selectedItem.typeLabel}
                     </Text>
                     <Text style={styles.selectedCardTitle} numberOfLines={1}>
-                      {selectedQuest.title}
+                      {selectedItem.title}
                     </Text>
-                    <Text style={styles.selectedCardVenue}>
-                      {selectedQuest.experienceName} • {selectedQuest.distance}
+                    <Text style={styles.selectedCardVenue} numberOfLines={1}>
+                      {selectedItem.venueName}
+                      {selectedItem.distance ? ` • ${selectedItem.distance}` : ""}
                     </Text>
                   </View>
-                  <View style={styles.selectedCardReward}>
-                    <Text style={styles.selectedCardXP}>+{selectedQuest.xp} XP</Text>
-                  </View>
+                  {selectedItem.xpReward > 0 && (
+                    <View style={styles.selectedCardReward}>
+                      <Text style={styles.selectedCardXP}>
+                        +{selectedItem.xpReward} XP
+                      </Text>
+                    </View>
+                  )}
                 </View>
 
                 <View style={styles.selectedCardActionRow}>
@@ -573,14 +643,18 @@ export default function ExploreScreen() {
                     label="CLOSE"
                     variant="ghost"
                     size="sm"
-                    onPress={() => setSelectedQuest(null)}
+                    onPress={() => setSelectedItem(null)}
                     style={styles.dismissBtn}
                   />
                   <DineQuestButton
-                    label="EXPLORE QUEST →"
+                    label={
+                      selectedItem.isBookable && !selectedItem.questId
+                        ? "BOOK VENUE →"
+                        : "EXPLORE QUEST →"
+                    }
                     variant="primary"
                     size="sm"
-                    onPress={() => openQuestDetails(selectedQuest)}
+                    onPress={() => openItemDetails(selectedItem)}
                     style={styles.briefingBtn}
                   />
                 </View>
@@ -590,24 +664,32 @@ export default function ExploreScreen() {
         )}
 
         {/* ===================================================
-            E. QUEST RESULTS FEED
+            E. RESULTS FEED
         =================================================== */}
         <View style={styles.resultsSection}>
           <SectionHeader
-            title="Quests Around You"
-            subtitle={`${filteredQuests.length} ${filteredQuests.length === 1 ? "adventure" : "adventures"} waiting`}
-            badge={filteredQuests.length > 0 ? filteredQuests.length : undefined}
+            title="Destinations Around You"
+            subtitle={`${filteredItems.length} ${
+              filteredItems.length === 1 ? "destination" : "destinations"
+            } discoverable`}
+            badge={filteredItems.length > 0 ? filteredItems.length : undefined}
           />
 
           {loading ? (
             <View style={styles.loadingContainer}>
               <ActivityIndicator size="small" color={Colors.accentPrimary} />
-              <Text style={styles.loadingText}>Discovering nearby quests...</Text>
+              <Text style={styles.loadingText}>
+                Discovering nearby adventures...
+              </Text>
             </View>
-          ) : loadError && filteredQuests.length === 0 ? (
+          ) : loadError && filteredItems.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <Ionicons name="cloud-offline-outline" size={36} color={Colors.textTertiary} />
-              <Text style={styles.emptyTitle}>COULDN'T LOAD QUESTS</Text>
+              <Ionicons
+                name="cloud-offline-outline"
+                size={36}
+                color={Colors.textTertiary}
+              />
+              <Text style={styles.emptyTitle}>COULDN'T LOAD DESTINATIONS</Text>
               <Text style={styles.emptySubtitle}>
                 Check your connection and try again.
               </Text>
@@ -615,33 +697,51 @@ export default function ExploreScreen() {
                 label="RETRY"
                 variant="primary"
                 size="sm"
-                onPress={() => loadQuests(true)}
+                onPress={() => loadMapItems(true)}
                 style={styles.resetBtn}
               />
             </View>
-          ) : filteredQuests.length > 0 ? (
+          ) : filteredItems.length > 0 ? (
             <View style={styles.questFeed}>
-              {filteredQuests.map((quest) => (
-                <QuestCard
-                  key={quest.id}
-                  quest={quest}
-                  onPress={() => openQuestDetails(quest)}
-                />
-              ))}
+              {filteredItems.map((item) => {
+                const cardData: QuestCardData = {
+                  id: item.id,
+                  title: item.title,
+                  category: item.category,
+                  xp: item.xpReward,
+                  distance: item.distance || undefined,
+                  difficulty: item.difficulty,
+                  image: item.image,
+                  experienceId: item.experienceId,
+                  experienceName: item.venueName,
+                };
+
+                return (
+                  <QuestCard
+                    key={item.id}
+                    quest={cardData}
+                    onPress={() => openItemDetails(item)}
+                  />
+                );
+              })}
             </View>
           ) : (
             <View style={styles.emptyContainer}>
-              <Ionicons name="location-outline" size={36} color={Colors.textTertiary} />
-              <Text style={styles.emptyTitle}>NO QUESTS NEARBY</Text>
+              <Ionicons
+                name="location-outline"
+                size={36}
+                color={Colors.textTertiary}
+              />
+              <Text style={styles.emptyTitle}>NO DESTINATIONS FOUND</Text>
               <Text style={styles.emptySubtitle}>
-                Try another area or clear your filters.
+                Try another category or clear your search query.
               </Text>
               <DineQuestButton
                 label="RESET FILTERS"
                 variant="secondary"
                 size="sm"
                 onPress={() => {
-                  setSelectedCategory("All");
+                  setSelectedCategory("ALL");
                   setSearchText("");
                 }}
                 style={styles.resetBtn}
@@ -672,7 +772,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
   },
   headerLeft: {
     flex: 1,
@@ -705,6 +805,23 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.xs,
     marginTop: 4,
+  },
+  locationNoticeBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    backgroundColor: "rgba(245, 185, 66, 0.08)",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    borderRadius: Radii.sm,
+    borderWidth: Borders.hairline,
+    borderColor: "rgba(245, 185, 66, 0.25)",
+    marginBottom: Spacing.sm,
+  },
+  locationNoticeText: {
+    color: Colors.accentReward,
+    fontSize: Typography.sizes.meta,
+    flex: 1,
   },
   modeToggle: {
     flexDirection: "row",
@@ -778,6 +895,9 @@ const styles = StyleSheet.create({
     borderColor: Colors.accentPrimary,
     backgroundColor: Colors.surfaceCard,
   },
+  markerContainerSponsored: {
+    borderColor: Colors.accentReward,
+  },
   markerEmoji: {
     fontSize: 16,
   },
@@ -798,7 +918,7 @@ const styles = StyleSheet.create({
   },
   markerXPText: {
     color: Colors.accentReward,
-    fontSize: 9,
+    fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
   },
   markerXPTextSelected: {
@@ -807,13 +927,13 @@ const styles = StyleSheet.create({
   mapCounterBadge: {
     position: "absolute",
     top: Spacing.sm,
-    right: Spacing.sm,
+    left: Spacing.sm,
     flexDirection: "row",
     alignItems: "center",
-    gap: Spacing.xxs,
-    backgroundColor: Colors.surfaceElevated,
+    gap: 6,
+    backgroundColor: "rgba(11, 11, 10, 0.8)",
     paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
+    paddingVertical: 4,
     borderRadius: Radii.full,
     borderWidth: Borders.hairline,
     borderColor: Colors.borderSubtle,
@@ -821,39 +941,40 @@ const styles = StyleSheet.create({
   pulseDot: {
     width: 6,
     height: 6,
-    borderRadius: Radii.full,
+    borderRadius: 3,
     backgroundColor: Colors.accentPrimary,
   },
   mapCounterText: {
-    color: Colors.textSecondary,
+    color: Colors.textPrimary,
     fontSize: Typography.sizes.micro,
     fontWeight: Typography.weights.bold,
-    letterSpacing: Typography.letterSpacing.wider,
+    letterSpacing: Typography.letterSpacing.wide,
   },
   selectedQuestCard: {
-    marginTop: Spacing.sm,
     backgroundColor: Colors.surfaceCard,
     borderRadius: Radii.md,
     borderWidth: Borders.hairline,
-    borderColor: Colors.borderSubtle,
+    borderColor: Colors.borderAccent,
     padding: Spacing.md,
+    marginTop: Spacing.sm,
     ...Elevation.card,
   },
   selectedCardHeader: {
     flexDirection: "row",
     alignItems: "center",
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
   selectedCardIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: Radii.md,
+    width: 40,
+    height: 40,
+    borderRadius: Radii.sm,
     backgroundColor: Colors.surfaceElevated,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: Spacing.sm,
   },
   selectedCardEmoji: {
-    fontSize: 22,
+    fontSize: 20,
   },
   selectedCardInfo: {
     flex: 1,
@@ -868,15 +989,13 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     fontSize: Typography.sizes.body,
     fontWeight: Typography.weights.bold,
-    marginTop: 1,
   },
   selectedCardVenue: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.meta,
-    marginTop: 2,
   },
   selectedCardReward: {
-    marginLeft: Spacing.xs,
+    alignItems: "flex-end",
   },
   selectedCardXP: {
     color: Colors.accentReward,
@@ -886,18 +1005,13 @@ const styles = StyleSheet.create({
   selectedCardActionRow: {
     flexDirection: "row",
     justifyContent: "flex-end",
-    alignItems: "center",
-    gap: Spacing.sm,
-    marginTop: Spacing.sm,
-    paddingTop: Spacing.sm,
-    borderTopWidth: Borders.hairline,
-    borderTopColor: Colors.borderSubtle,
+    gap: Spacing.xs,
   },
   dismissBtn: {
-    minWidth: 70,
+    paddingHorizontal: Spacing.sm,
   },
   briefingBtn: {
-    flex: 1,
+    minWidth: 120,
   },
   resultsSection: {
     marginBottom: Spacing.xl,
@@ -914,7 +1028,6 @@ const styles = StyleSheet.create({
   loadingText: {
     color: Colors.textSecondary,
     fontSize: Typography.sizes.bodySm,
-    fontWeight: Typography.weights.medium,
   },
   emptyContainer: {
     alignItems: "center",
@@ -939,12 +1052,12 @@ const styles = StyleSheet.create({
     fontSize: Typography.sizes.bodySm,
     textAlign: "center",
     lineHeight: Typography.lineHeights.bodySm,
-    maxWidth: 280,
+    maxWidth: 260,
   },
   resetBtn: {
     marginTop: Spacing.sm,
   },
   footerSpace: {
-    height: Spacing.lg,
+    height: Spacing.xxl,
   },
 });
