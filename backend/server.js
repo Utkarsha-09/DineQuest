@@ -2,9 +2,14 @@ const express = require("express");
 const cors = require("cors");
 const http = require("http");
 const mongoose = require("mongoose");
+const dns = require("node:dns");
 const { Server } = require("socket.io");
 
 require("dotenv").config();
+// Use Google DNS for local development
+if (process.env.NODE_ENV !== "production") {
+  dns.setServers(["8.8.8.8", "8.8.4.4"]);
+}
 
 // ======================================================
 // CORS ENVIRONMENT CONFIGURATION

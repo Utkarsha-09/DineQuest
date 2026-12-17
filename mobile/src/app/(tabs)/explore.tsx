@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -11,7 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
+import ExploreMap from "../../components/maps/ExploreMap";
 import { Ionicons } from "@expo/vector-icons";
 import { useUser } from "../../context/UserContext";
 import {
@@ -175,8 +176,6 @@ const getIconForCategory = (category: string): string => {
 export default function ExploreScreen() {
   const router = useRouter();
   const { user } = useUser();
-  const mapRef = useRef<MapView | null>(null);
-
   const [selectedCategory, setSelectedCategory] = useState("ALL");
   const [selectedItem, setSelectedItem] = useState<DiscoveryItem | null>(null);
   const [searchText, setSearchText] = useState("");
@@ -550,64 +549,13 @@ export default function ExploreScreen() {
         {viewMode === "both" && (
           <View style={styles.mapSection}>
             <View style={styles.mapWrapper}>
-              <MapView
-                ref={mapRef}
-                provider={PROVIDER_GOOGLE}
-                style={styles.map}
-                customMapStyle={DARK_MAP_STYLE}
-                initialRegion={mapRegion}
-                zoomEnabled
-                scrollEnabled
-                loadingEnabled
-                loadingIndicatorColor={Colors.accentPrimary}
-                loadingBackgroundColor={Colors.surfaceCard}
-              >
-                {filteredItems
-                  .filter((item) => item.coordinates)
-                  .map((item) => {
-                    const isSelected = selectedItem?.id === item.id;
-                    const icon = getIconForCategory(item.category);
-
-                    return (
-                      <Marker
-                        key={item.id}
-                        coordinate={{
-                          latitude: item.coordinates!.latitude,
-                          longitude: item.coordinates!.longitude,
-                        }}
-                        anchor={{ x: 0.5, y: 0.5 }}
-                        onPress={() => setSelectedItem(item)}
-                      >
-                        <View
-                          style={[
-                            styles.markerContainer,
-                            isSelected && styles.markerContainerSelected,
-                            item.isSponsored && styles.markerContainerSponsored,
-                          ]}
-                        >
-                          <Text style={styles.markerEmoji}>{icon}</Text>
-                          {item.xpReward > 0 && (
-                            <View
-                              style={[
-                                styles.markerXPTag,
-                                isSelected && styles.markerXPTagSelected,
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.markerXPText,
-                                  isSelected && styles.markerXPTextSelected,
-                                ]}
-                              >
-                                +{item.xpReward}
-                              </Text>
-                            </View>
-                          )}
-                        </View>
-                      </Marker>
-                    );
-                  })}
-              </MapView>
+              <ExploreMap
+  items={filteredItems}
+  region={mapRegion}
+  selectedItemId={selectedItem?.id ?? null}
+  onSelectItem={setSelectedItem}
+  getIconForCategory={getIconForCategory}
+/>
 
               {/* Map Floating Counter Badge */}
               <View pointerEvents="none" style={styles.mapCounterBadge}>
